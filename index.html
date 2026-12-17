@@ -11,7 +11,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#f6efe0,#1c2513);--card:light-dark(#fffaf2,#26321a);--ink:light-dark(#1d2a20,#f3ecdb);--mute:light-dark(#5d6b5f,#b7c2b4);--line:light-dark(#e3d8bf,#2a4a37);--green:#3a4d28;--deep:#28361b;--gold:#c81e28;--cream:#f6efe0}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Montserrat,system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Montserrat,system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
@@ -145,7 +145,8 @@ button{cursor:pointer}
 @media(max-width:520px){.f{grid-template-columns:1fr}}
 </style>
 <style>
-.zen{background:#0b1220;color:#e8edf5;padding-block:44px 120px}
+.zen{background:#0b1220;color:#e8edf5;padding-block:44px 36px}
+.foot{background:#0b1220;color:#aab6ca;font-size:14px;padding-block:20px 120px;border-top:1px solid #1e2a44}.foot .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}.foot p{margin:0}.foot a{color:#fff;font-weight:600;text-decoration:underline;text-underline-offset:3px}.foot a:hover,.foot a:focus-visible{color:#93c5fd}
 .zgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center}
 .zen h2{font:700 clamp(26px,3.4vw,38px)/1.15 Montserrat,system-ui,sans-serif;margin:0 0 10px;color:#fff}
 .zen p{margin:0 0 16px;color:#c9d3e3}
@@ -163,7 +164,7 @@ button{cursor:pointer}
     <p>This order page was built by Zenhub Enterprises, Karaikal. We build AI automation, voice agents and custom software for shops, clinics, colleges and local businesses, and we install it at your premises and train your staff in Tamil or English.</p>
     <p class="zsmall">On-site across Karaikal, Thirunallar, Nagore, Nagapattinam, Puducherry and nearby towns. Monday to Saturday, 9 am to 6 pm.</p>
     <div class="zacts">
-      <a class="cta" href="https://zenhubenterprises.co.in/" target="_blank" rel="noopener">Get a free quote</a>
+      <a class="cta" href="https://www.zenhubenterprises.co.in/" target="_blank" rel="noopener">Get a free quote</a>
       <a class="cta zghost" href="https://zenhub.co.in/" target="_blank" rel="noopener">See ZenVox voice agents</a>
     </div></div>
   <ul>
@@ -175,6 +176,10 @@ button{cursor:pointer}
     <li>GeM tender consultancy<span>Catalogue upload and bidding, from bid to award</span></li>
   </ul>
 </div></section>
+<footer class="foot"><div class="wrap">
+  <p>© <span id="yr">2026</span> Zenhub Enterprises, Karaikal. Page designed and developed by <a href="https://www.zenhubenterprises.co.in/" target="_blank" rel="noopener">Zenhub Enterprises</a>.</p>
+  <p>Want a page like this for your business? <a href="https://www.zenhubenterprises.co.in/" target="_blank" rel="noopener">www.zenhubenterprises.co.in</a></p>
+</div></footer>
 <div class="bar" id="bar">
   <div><div id="bcount" style="font-size:14px;opacity:.85">0 items</div><b id="btotal">₹0</b></div>
   <button class="cta" id="open">View basket &amp; order</button>
@@ -435,6 +440,7 @@ if (/^https:\/\/chat\.whatsapp\.com\//.test(COMMUNITY_URL)) {
   $('comm').hidden = false; document.querySelector('[data-commline]').hidden = false;
 }
 track('visit');
+$('yr').textContent = new Date().getFullYear();
 $('enq').href = `https://wa.me/${SHOP_WHATSAPP}?text=${encodeURIComponent('Enquiry from the ' + SOURCE_TAG + ':\n\nName:\nDepartment / place:\nWhat I need (bulk order, event, cake, other):\nDate and headcount:')}`;
 }
 </script>
