@@ -67,6 +67,10 @@ button{cursor:pointer}
 .feat h3{margin:0 0 4px;font:400 22px/1.15 Cinzel,Georgia,serif;color:light-dark(var(--green),var(--cream))}
 .feat p{margin:0;font-size:15px;color:var(--ink)}
 .feat:first-child h3{color:#c81e28}.enq{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding-bottom:28px}.enq p{margin:0;font-weight:600}
+.comm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;padding-block:20px 28px;border-top:1px solid var(--line)}
+.comm h3{margin:0 0 4px;font:400 22px/1.15 Cinzel,Georgia,serif;color:light-dark(var(--green),var(--cream))}.comm p{margin:0;font-size:15px;max-width:40em}
+.cta.join{background:#1f9d55;color:#fff}
+.opt{flex-direction:row!important;align-items:flex-start;gap:10px!important;font-weight:500!important}.opt input{width:22px;height:22px;min-height:0!important;margin:1px 0 0;flex:none;accent-color:var(--green)}
 @media(max-width:860px){.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.fgrid{grid-template-columns:1fr}}
 </style>
@@ -76,6 +80,7 @@ button{cursor:pointer}
   <div class="feat"><h3>College Events</h3><p>Fests, symposiums, freshers' welcome and festival celebrations. Share the date and headcount.</p></div>
   <div class="feat"><h3>Birthday Bash</h3><p>Cakes and combos for your team or gang, delivered to your office, lab, department or room.</p></div>
 </div><div class="wrap enq"><p>Questions about bulk orders, events or cakes?</p><a class="cta" id="enq" href="#" target="_blank" rel="noopener">Send an enquiry on WhatsApp</a>
+</div><div class="wrap comm" id="comm" hidden><div><h3>Be first to hear about new items</h3><p>Join Amora's WhatsApp community for new dishes, festival combos and offers. You can leave any time.</p></div><a class="cta join" href="#" target="_blank" rel="noopener" data-join>Join Amora's WhatsApp community</a>
 </div></section>
 <nav class="catbar" aria-label="Menu categories"><div class="wrap"><div class="cats" id="cats"></div></div></nav>
 
@@ -148,17 +153,26 @@ button{cursor:pointer}
 .zen li{background:#16213a;border-radius:12px;padding:14px 16px;font-weight:600}
 .zen li span{display:block;font-weight:400;font-size:14px;color:#aab6ca;margin-top:2px}
 .zen .cta{background:#3b82f6;color:#fff}
+.zen .zsmall{font-size:14px;color:#aab6ca}
+.zacts{display:flex;flex-wrap:wrap;gap:10px}
+.zen .zghost{background:none;border:1.5px solid #3b82f6;color:#e8edf5}
 @media(max-width:760px){.zgrid{grid-template-columns:1fr}.zen ul{grid-template-columns:1fr}}
 </style>
 <section class="zen" aria-labelledby="zt"><div class="wrap zgrid">
-  <div><h2 id="zt">Want ordering like this for your shop?</h2>
-    <p>This order page was built by Zenhub Enterprises. We set up WhatsApp ordering, websites and automation for shops, cafes and local businesses.</p>
-    <a class="cta" href="https://zenhubenterprises.co.in/" target="_blank" rel="noopener">Contact Zenhub: zenhubenterprises.co.in</a></div>
+  <div><h2 id="zt">Let AI run the busy work in your business</h2>
+    <p>This order page was built by Zenhub Enterprises, Karaikal. We build AI automation, voice agents and custom software for shops, clinics, colleges and local businesses, and we install it at your premises and train your staff in Tamil or English.</p>
+    <p class="zsmall">On-site across Karaikal, Thirunallar, Nagore, Nagapattinam, Puducherry and nearby towns. Monday to Saturday, 9 am to 6 pm.</p>
+    <div class="zacts">
+      <a class="cta" href="https://zenhubenterprises.co.in/" target="_blank" rel="noopener">Get a free quote</a>
+      <a class="cta zghost" href="https://zenhub.co.in/" target="_blank" rel="noopener">See ZenVox voice agents</a>
+    </div></div>
   <ul>
-    <li>WhatsApp automation<span>Orders, replies and reminders on WhatsApp</span></li>
-    <li>Websites<span>Fast pages like this one, on your own domain</span></li>
-    <li>Digital marketing<span>QR campaigns, social media and local reach</span></li>
-    <li>Agentic AI automation<span>AI agents that handle routine work for you</span></li>
+    <li>ZenVox voice agents<span>Answers your business phone in Tamil or English, takes the caller's details and passes you the enquiry</span></li>
+    <li>Agentic AI automation<span>Custom AI agents and LLM integrations that handle routine work end to end</span></li>
+    <li>WhatsApp and n8n workflows<span>Orders, replies and reminders that run on their own, like this page</span></li>
+    <li>Websites and apps<span>Fast web and mobile apps on your own domain</span></li>
+    <li>Design and digital marketing<span>QR campaigns, branding, social media and video</span></li>
+    <li>GeM tender consultancy<span>Catalogue upload and bidding, from bid to award</span></li>
   </ul>
 </div></section>
 <div class="bar" id="bar">
@@ -184,6 +198,7 @@ button{cursor:pointer}
       <label>Date<input id="dt" type="date"></label>
       <label>Time<input id="tm" type="time"></label>
       <label class="full">Message on cake, or other notes<textarea id="nt" rows="2" placeholder="e.g. Happy Birthday Priya, eggless please"></textarea></label>
+      <label class="full opt"><input type="checkbox" id="optin"> <span>Send me Amora's new items and offers on WhatsApp. Amora keeps my name and number only for this, and I can opt out any time.</span></label>
     </form>
     <p class="err" id="err" role="alert"></p>
     <div class="acts">
@@ -193,14 +208,25 @@ button{cursor:pointer}
       <button class="cta ghost" id="copy" type="button">Copy order</button>
     </div>
     <p class="small" id="hint">WhatsApp opens with your order typed in. Tap send there, and the shop will reply to confirm price and timing.</p>
+    <p class="small" data-commline hidden>New items and offers: <a href="#" target="_blank" rel="noopener" data-join>join Amora's WhatsApp community</a>.</p>
   </div>
 </div>
 
 <script>
 {
 /* ===== SHOP SETTINGS — edit these ===== */
-const SHOP_WHATSAPP = '919544424344';          /* Shop's WhatsApp number with country code, digits only, e.g. 919876543210 */
+const SHOP_WHATSAPP = '919544424344';          /* Amora Bakes & Cafe WhatsApp */
 const SOURCE_TAG = 'NITPY Staff Welfare Association calendar 2027';
+const COMMUNITY_URL = '';   /* Amora's WhatsApp community invite link (https://chat.whatsapp.com/...). Empty = join buttons stay hidden. */
+const LOG_URL = 'https://script.google.com/macros/s/AKfycbyzQh4pAlQivFhlQrqH1zZ2t4dk5H8MzXHPJNQXglhVGH-JHik1lP2vm4n35fiEK0aw-w/exec';   /* Google Apps Script web app URL that records each WhatsApp tap in a Google Sheet. Empty = no logging. */
+const SRC = new URLSearchParams(location.search).get('src') || 'direct';   /* the calendar QR adds ?src=calendar */
+
+/* Records one row per WhatsApp tap: no name or phone number is sent. */
+function track(kind, extra) {
+  if (!LOG_URL) return;
+  const row = Object.assign({kind, src: SRC, time: new Date().toISOString()}, extra || {});
+  try { navigator.sendBeacon(LOG_URL, new Blob([JSON.stringify(row)], {type: 'text/plain'})); } catch (e) {}
+}
 
 const ic = {
   cakes:'<path d="M4 21h16M5 21v-7h14v7M5 17c2 1 3-1 4.7 0s3 1 4.6 0 2.7-1 4.7 0M12 14v-3M12 8a1.5 1.5 0 0 0 1.5-1.5C13.5 5 12 3 12 3s-1.5 2-1.5 3.5A1.5 1.5 0 0 0 12 8Z"/>',
@@ -271,8 +297,9 @@ const keyOf = it => it.v ? it.id + ':' + (pick[it.id] || 0) : it.id;
 const priceOf = it => it.v ? it.v[pick[it.id] || 0][1] : it.p;
 const labelOf = it => it.v ? `${it.n} (${it.v[pick[it.id] || 0][0]})` : it.n;
 
-try { Object.assign(cart, JSON.parse(localStorage.getItem('amora-cart') || '{}')); } catch (e) {}
-const save = () => { try { localStorage.setItem('amora-cart', JSON.stringify(cart)); } catch (e) {} };
+/* Every visit starts with an empty basket: customers add items themselves. Clear any basket saved by older versions. */
+try { localStorage.removeItem('amora-cart'); } catch (e) {}
+const save = () => {};
 
 function renderCats() {
   $('cats').innerHTML = [{id:'all',name:'All'}, ...CATS].map(c =>
@@ -331,7 +358,8 @@ function message() {
     v('dept') ? `College/Dept: ${v('dept')}` : null,
     `Order type: ${otype}`, $('grp').value.trim() ? `Group / spot: ${$('grp').value.trim()}` : null, $('head').value.trim() ? `Event / headcount: ${$('head').value.trim()}` : null,
     `Mode: ${mode}`, `When: ${when}`,
-    v('nt') ? `Notes: ${v('nt')}` : null, '',
+    v('nt') ? `Notes: ${v('nt')}` : null,
+    $('optin').checked ? 'Offers on WhatsApp: Yes, please add me' : null, '',
     `Ordered via: ${SOURCE_TAG}`
   ].filter(s => s !== null).join('\n');
 }
@@ -387,6 +415,10 @@ $('send').addEventListener('click', e => {
   const err = check();
   if (err) { e.preventDefault(); $('err').textContent = err; return; }
   updateSend();
+  const tt = totals();
+  track('order', {items: tt.lines.map(l => `${l.qty} x ${l.name}`).join('; '), count: tt.n, total: tt.t, type: otype, mode});
+  /* Name and number are recorded only when the customer ticked the offers box. */
+  if ($('optin').checked) track('optin', {name: $('nm').value.trim(), phone: $('ph').value.replace(/\D/g, '').slice(-10), consent: 'Ticked "Send me new items and offers on WhatsApp" on the order form'});
   $('hint').textContent = 'WhatsApp should open now. Your order is only placed once you tap send there.';
 });
 $('copy').addEventListener('click', async () => {
@@ -397,6 +429,12 @@ $('copy').addEventListener('click', async () => {
 
 const d = new Date(); $('dt').min = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 renderCats(); renderMenu(); totals();
+$('enq').addEventListener('click', () => track('enquiry'));
+if (/^https:\/\/chat\.whatsapp\.com\//.test(COMMUNITY_URL)) {
+  document.querySelectorAll('[data-join]').forEach(a => { a.href = COMMUNITY_URL; a.addEventListener('click', () => track('join')); });
+  $('comm').hidden = false; document.querySelector('[data-commline]').hidden = false;
+}
+track('visit');
 $('enq').href = `https://wa.me/${SHOP_WHATSAPP}?text=${encodeURIComponent('Enquiry from the ' + SOURCE_TAG + ':\n\nName:\nDepartment / place:\nWhat I need (bulk order, event, cake, other):\nDate and headcount:')}`;
 }
 </script>
