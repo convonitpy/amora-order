@@ -1,0 +1,43 @@
+/* ZenHub live pages: shared settings and helpers.
+   ANON is Supabase's public "anon" key. It is meant to be in web pages: the database's row level
+   security only lets it read the menu and shop names. The secret service key is never here. */
+const SB = 'https://jmtnwuhqsciognwqupdy.supabase.co';
+const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImptdG53dWhxc2Npb2dud3F1cGR5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcwODQxODksImV4cCI6MjEwMjY2MDE4OX0.c2f_o4oez1W4rMl-QZlHoqsYHl5_oyt6C7eyMWfXH68';
+const API = SB + '/functions/v1/orders-api';
+const SHOP = 'amora';
+const LOGIN_DOMAIN = 'staff.zenhub.co.in';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rs = n => { n = Number(n) || 0; return '₹' + n.toLocaleString('en-IN', {maximumFractionDigits: 2}); };
+const dt = t => new Date(t).toLocaleString('en-IN', {day:'numeric', month:'short', hour:'numeric', minute:'2-digit'});
+const dd = t => new Date(t).toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'});
+function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3200); }
+
+async function rest(path, opts = {}) {
+  const r = await fetch(SB + '/rest/v1/' + path, {...opts, headers: {apikey: ANON, Authorization: 'Bearer ' + ANON, 'Content-Type': 'application/json', ...(opts.headers || {})}});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || 'Request failed');
+  return r.status === 204 ? null : r.json();
+}
+async function api(route, body, method = 'POST', token) {
+  const r = await fetch(API + '/' + route, {method, headers: {apikey: ANON, 'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {})}, body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({error: 'Network problem, please try again'}));
+  if (!r.ok) throw new Error(j.error || 'Something went wrong');
+  return j;
+}
+
+/* ZenHub's own products and services. Waiting times are editable here. */
+const ZH_ITEMS = [
+  {id:'files', name:'Files and folders', what:'Custom printed files, folders and certificate holders for departments, events and offices.', days:7, min:'50 pieces', cta:'Ask for a quote'},
+  {id:'gifts', name:'Custom printed gifts', what:'Mugs, T-shirts, diaries, trophies and gift sets with your name or logo.', days:5, min:'1 piece', cta:'Ask for a quote'},
+  {id:'stationery', name:'Wholesale stationery (bulk)', what:'Pens, notebooks, paper and office supplies at bulk rates for departments and hostels.', days:3, min:'₹5,000 order', cta:'Ask for a quote'},
+  {id:'pc', name:'Custom PC build', what:'PCs and workstations built for your project: CAD, AI/ML, video editing, labs or office. Tell us the software and budget.', days:7, min:'', cta:'Ask for a quote'},
+  {id:'fees', name:'Fee collection and payment tracking', what:'Custom software for hostel and department fees: track who has paid, collect online, and send automatic reminders to students.', days:3, min:'', cta:'Book a demo'},
+  {id:'ai', name:'Agentic AI automation', what:'AI agents that handle routine work for your office: answering queries, filling records, follow-ups and reports.', days:3, min:'', cta:'Book a demo'},
+  {id:'check', hide:true, name:'Free software check for your office', what:'', days:2, min:'', cta:'Book a free check'},
+  {id:'events', name:'Event management software', what:'Registrations, passes, payments and attendance for college events and conferences.', days:2, min:'', cta:'Book a demo'}];
+const PERK = {off:100, above:999, days:30};
+const TYPES = [['regular','Regular order'],['group','Order Together'],['birthday','Birthday Bash'],['bulk','Bulk or event order']];
+const TYPE = Object.fromEntries(TYPES);
+const LABEL = {sent_to_shop:'Waiting for Amora', accepted:'Accepted', ready:'Ready', delivered:'Delivered', rejected:'Rejected by Amora', expired:'No reply in time', cancelled_by_customer:'Cancelled by you', cancelled_by_shop:'Cancelled by Amora'};
+const SLOTS = ['As soon as possible','Today 11 AM – 12 PM','Today 1 – 2 PM','Today 4 – 5 PM','Today 6 – 7 PM','Tomorrow 11 AM – 12 PM'];
