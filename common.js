@@ -45,17 +45,17 @@ const TYPE = Object.fromEntries(TYPES);
 const LABEL = {sent_to_shop:'Waiting for Amora', accepted:'Accepted', ready:'Ready', delivered:'Delivered', rejected:'Rejected by Amora', expired:'No reply in time', cancelled_by_customer:'Cancelled by you', cancelled_by_shop:'Cancelled by Amora'};
 const SLOTS = ['As soon as possible','Today 11 AM – 12 PM','Today 1 – 2 PM','Today 4 – 5 PM','Today 6 – 7 PM','Tomorrow 11 AM – 12 PM'];
 
-/* Custom printing (made to order, minimum 50 pieces). Print method per product: UV DTF for hard, smooth surfaces;
-   DTF for fabric (UV DTF cracks on fabric that bends and is washed). Confirm methods with the printer. */
+/* Custom printing (made to order, minimum 50 pieces). Method per product: UV DTF for hard, smooth surfaces (mugs, files, laptops, ID cards);
+   laser engraving for metal and leather (steel bottles, metal pens, leather diaries; one tone); DTF for fabric. Confirm with the supplier. */
 const PRINT_MOQ = 50;
 const PRINT = [
   {id:'tshirt', name:'T-shirt', method:'DTF print', days:7, colours:['#ffffff','#111111','#1f3b73','#b91c1c','#15803d']},
   {id:'bag', name:'Cloth or tote bag', method:'DTF print', days:7, colours:['#efe6d2','#111111','#1f3b73','#ffffff']},
   {id:'mug', name:'Mug', method:'UV DTF', days:5, colours:['#ffffff','#111111']},
-  {id:'bottle', name:'Bottle', method:'UV DTF', days:5, colours:['#d1d5db','#111111','#1f3b73','#ffffff']},
+  {id:'bottle', name:'Steel bottle', method:'Laser engraving', days:5, colours:['#d1d5db','#111111','#1f3b73','#ffffff']},
   {id:'files', name:'File / folder', method:'UV DTF', days:5, colours:['#1f3b73','#111111','#b91c1c','#15803d','#d1d5db']},
-  {id:'diary', name:'Diary / notebook', method:'UV DTF', days:7, colours:['#111111','#7c2d12','#1f3b73']},
-  {id:'pen', name:'Pen', method:'UV DTF', days:5, colours:['#111111','#1f3b73','#ffffff']},
+  {id:'diary', name:'Leather diary / notebook', method:'Laser engraving', days:7, colours:['#111111','#7c2d12','#1f3b73']},
+  {id:'pen', name:'Metal pen', method:'Laser engraving', days:5, colours:['#111111','#1f3b73','#ffffff']},
   {id:'laptop', name:'Laptop / gadget', method:'UV DTF', days:3, colours:['#9ca3af','#111111']},
   {id:'badge', name:'Event ID card / badge', method:'UV DTF', days:3, colours:['#ffffff','#1f3b73']},
-  {id:'giftbox', name:'Corporate gift box', method:'UV DTF on box and items', days:10, colours:['#111111','#ffffff','#7c2d12']}];
+  {id:'giftbox', name:'Corporate gift box', method:'UV DTF or laser engraving, by item', days:10, colours:['#111111','#ffffff','#7c2d12']}];

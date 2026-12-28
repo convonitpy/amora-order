@@ -104,10 +104,12 @@ function drawMock(clean){
   const [ax, ay, aw, ah] = AREAS[pr.prod];
   if (!clean) { g.setLineDash([6, 6]); g.strokeStyle = 'rgba(120,120,120,.6)'; g.lineWidth = 1.5; g.strokeRect(ax, ay, aw, ah); g.setLineDash([]); }
   const light = /^#(f|e|d)/i.test(col), th = pr.text ? Math.min(28, ah * 0.18) : 0;
+  const eng = /engrav/i.test(P.method) && !/UV DTF/.test(P.method);
   if (pr.img) { const k = Math.min(aw / pr.img.width, (ah - th) / pr.img.height) * pr.scale / 100, w = pr.img.width * k, h = pr.img.height * k;
-    g.drawImage(pr.img, ax + (aw - w) * pr.x, ay + (ah - th - h) * pr.y, w, h); }
+    if (eng) { g.filter = 'grayscale(1) contrast(1.4)'; g.globalAlpha = 0.75; }
+    g.drawImage(pr.img, ax + (aw - w) * pr.x, ay + (ah - th - h) * pr.y, w, h); g.filter = 'none'; g.globalAlpha = 1; }
   else { g.fillStyle = light ? '#6b7280' : '#d1d5db'; g.font = '600 16px Outfit, sans-serif'; g.textAlign = 'center'; g.fillText('Your logo here', ax + aw / 2, ay + ah / 2); }
-  if (pr.text) { g.fillStyle = light ? '#111' : '#fff'; g.font = `700 ${th}px Outfit, sans-serif`; g.textAlign = 'center'; g.fillText(pr.text, ax + aw / 2, ay + ah - th * 0.25, aw); }
+  if (pr.text) { g.fillStyle = eng ? (light ? '#555' : '#cfcfcf') : light ? '#111' : '#fff'; g.font = `700 ${th}px Outfit, sans-serif`; g.textAlign = 'center'; g.fillText(pr.text, ax + aw / 2, ay + ah - th * 0.25, aw); }
   g.fillStyle = '#6b7280'; g.font = '14px Outfit, sans-serif'; g.textAlign = 'left'; g.fillText(`${P.name} · ${P.method} · sample mockup`, 16, 588);
 }
 function viewPrint(){
@@ -115,12 +117,12 @@ function viewPrint(){
   const fromOrder = pr.order && order && order.id === pr.order, q = Number(pr.qty);
   const ok = !busy && pr.logo && q >= PRINT_MOQ && (fromOrder || (pr.name.trim().length > 1 && /^[6-9]\d{9}$/.test(pr.phone))) && (!pr.by || pr.by >= minBy);
   return `<p style="margin:0 0 8px"><a href="#home">← ZenHub</a></p><h1>Custom printing</h1>
-  <p class="sub">T-shirts, bags, mugs, bottles, files, diaries, ID cards and corporate gift boxes with your logo or event design. Minimum ${PRINT_MOQ} pieces. Made to order: we buy and print only after you approve the final proof. Payment: 50% advance after you approve, 50% on delivery.</p>
+  <p class="sub">T-shirts, bags, mugs, bottles, files, diaries, pens, ID cards and corporate gift boxes with your logo or event design: DTF print on fabric, UV DTF on hard items, laser engraving on metal and leather. Minimum ${PRINT_MOQ} pieces. Made to order: we buy and print only after you approve the final proof. Payment: 50% advance after you approve, 50% on delivery.</p>
   ${pr.sent ? `<div class="banner"><b>Request sent.</b> ZenHub will prepare a final proof and price. Check and approve it here: <a href="proof.html?id=${pr.sent}">your approval page</a>. Keep this link.</div>` : ''}
   <div class="grid2"><section>
     <div class="chips" role="group" aria-label="Product">${PRINT.map(p => `<button data-pprod="${p.id}" aria-pressed="${p.id === pr.prod}">${esc(p.name)}</button>`).join('')}</div>
     <div class="card"><canvas id="mk" width="600" height="600" style="width:100%;max-width:520px;aspect-ratio:1;touch-action:none;border-radius:12px;display:block;margin:0 auto;cursor:move" aria-label="Mockup preview"></canvas>
-      <p class="note">${esc(P.method)} · ready in about ${P.days} days after the advance is paid. Drag your logo to move it.</p>
+      <p class="note">${esc(P.method)}${/engrav/i.test(P.method) && !/UV DTF/.test(P.method) ? ' (one tone, shown in grey)' : ''} · ready in about ${P.days} days after the advance is paid. Drag your logo to move it.</p>
       <div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">Colour</span>${P.colours.map(c => `<button type="button" data-pcol="${c}" aria-label="Colour ${c}" aria-pressed="${c === pr.colour}" style="width:34px;min-height:34px;padding:0;border-radius:50%;background:${c};outline:${c === pr.colour ? '3px solid var(--green)' : 'none'};outline-offset:2px"></button>`).join('')}</div>
       <label>Logo size<input type="range" id="p_scale" min="20" max="100" value="${pr.scale}"></label></div>
   </section>
