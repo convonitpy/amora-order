@@ -37,8 +37,11 @@ async function load(){
     sb.from('settings').select('*').maybeSingle(),
     sb.from('customers').select('name,phone,offers_opt_in,share_contact,created_at').order('created_at', {ascending: false}).limit(500),
     sb.from('invoices').select('*').order('created_at', {ascending: false}).limit(50),
-    sb.from('catalogue').select('*').order('sort')]);
-  [D.orders, D.enq, D.state, D.shops, D.staff, D.settings, D.customers, D.invoices, D.cat] = q.map(r => r.data || []);
+    sb.from('catalogue').select('*').order('sort'),
+    sb.from('design_requests').select('*').order('created_at', {ascending: false}).limit(100)]);
+  [D.orders, D.enq, D.state, D.shops, D.staff, D.settings, D.customers, D.invoices, D.cat, D.designs] = q.map(r => r.data || []);
+  const paths = D.designs.flatMap(x => [x.logo_path, x.mockup_path, x.proof_path]).filter(Boolean); D.urls = {};
+  if (paths.length) { const {data} = await sb.storage.from('designs').createSignedUrls(paths, 3600); (data || []).forEach(u => { if (u.signedUrl) D.urls[u.path] = u.signedUrl; }); }
 }
 const shopName = id => (D.shops.find(s => s.id === id) || {}).name || '';
 const ms = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); };
@@ -101,6 +104,28 @@ function tSettings(){
   return `<form id="sf" class="card"><h2>Plan settings</h2><div class="set">${n('growth_price', 'Growth ₹ / month')}${n('pro_price', 'Pro ₹ / month')}${n('gst_pct', 'GST %')}${n('free_monthly_orders', 'Free plan orders / month')}${n('warn_at', 'Warn shop at order no.')}${n('accept_timeout_min', 'Shop must reply within (min)')}${n('locked_timeout_min', 'Locked bulk order waits (min)')}${n('low_balance_days', 'Low-credit warning (days before)')}</div><button class="dk">Save settings</button></form>`;
 }
 
+const DSTAT = {new: 'New: make a proof', proof_sent: 'Proof sent', changes: 'Customer wants changes', approved: 'Approved: order the items', ordered: 'Ordered / printing', delivered: 'Delivered', cancelled: 'Cancelled'};
+function tDesigns(){
+  const link = id => location.origin + '/proof.html?id=' + id, img = (p, alt) => p && D.urls[p] ? `<a href="${esc(D.urls[p])}" target="_blank" rel="noopener"><img src="${esc(D.urls[p])}" alt="${alt}" style="width:120px;height:120px;object-fit:contain;background:#f1efe9;border-radius:8px"></a>` : '';
+  return `<p class="note">Custom print requests (minimum 50). Make the final proof, upload it with the total price, then share the approval link with the customer. Order from the supplier only after they approve.</p>` +
+  (D.designs.map(x => `<div class="card" style="margin-bottom:12px"><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">
+    <div>${img(x.mockup_path, 'Customer mockup')}<br><span class="note">Mockup</span></div>
+    <div>${img(x.logo_path, 'Customer logo')}<br><span class="note">Logo (click to download)</span></div>
+    ${x.proof_path ? `<div>${img(x.proof_path, 'Proof')}<br><span class="note">Your proof</span></div>` : ''}
+    <div style="flex:1;min-width:240px"><b>${esc(x.product_label)} × ${x.qty}</b> <span class="pill ${x.status === 'approved' ? 'ok' : x.status === 'changes' ? 'bad' : ''}">${esc(DSTAT[x.status] || x.status)}</span>
+      <div class="note">${dt(x.created_at)} · ${esc(x.source || '')}${x.needed_by ? ' · needed by ' + dd(x.needed_by) : ''}</div>
+      <div>${esc(x.name)} · <a href="tel:${esc(x.phone)}">${esc(x.phone)}</a></div>
+      <div class="note">Colour ${esc(x.colour || '–')}${x.print_text ? ' · text "' + esc(x.print_text) + '"' : ''}</div>
+      ${x.note ? `<div class="note">Details: ${esc(x.note)}</div>` : ''}
+      ${x.customer_comment ? `<div><b>Customer:</b> ${esc(x.customer_comment)}</div>` : ''}
+      ${x.price ? `<div>Quoted ${rs(x.price)} (${rs(x.price / x.qty)} each)</div>` : ''}
+    </div></div>
+    <form data-proof="${x.id}" class="set" style="margin-top:8px"><label>Final proof image<input name="file" type="file" accept="image/*" required></label><label>Total price ₹ incl. GST<input name="price" type="number" min="1" step="any" value="${esc(x.price ?? '')}" required></label><button class="dk">${x.proof_path ? 'Send new proof' : 'Send proof'}</button></form>
+    <div class="tools" style="margin-top:8px"><label>Status<select data-dstat="${x.id}">${Object.keys(DSTAT).map(k => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${esc(DSTAT[k])}</option>`).join('')}</select></label>
+      <button type="button" data-copy="${link(x.id)}" style="min-height:32px">Copy approval link</button></div>
+  </div>`).join('') || '<div class="card"><p>No custom print requests yet.</p></div>');
+}
+
 function tCatalogue(){
   const cats = ['All', ...new Set(D.cat.map(c => c.category))], list = D.cat.filter(c => ccat === 'All' || c.category === ccat), e = D.cat.find(c => c.id === cedit) || {};
   const f = (k, l, t = 'text', x = '') => `<label>${l}<input name="${k}" type="${t}" ${t === 'number' ? 'step="any" min="0"' : ''} value="${esc(e[k] ?? '')}" ${x}></label>`;
@@ -120,7 +145,7 @@ function tCatalogue(){
     <td>${c.active ? '<span class="pill ok">Live</span>' : '<span class="pill">Hidden</span>'}</td><td><button data-cedit="${c.id}" style="min-height:32px;padding:2px 10px">Edit</button></td></tr>`).join('')}
   </tbody></table></div>`;
 }
-const TABS = {orders: ['Orders', tOrders], enq: ['ZenHub enquiries', tEnq], shop: ['Shops, plans, credits', tShop], catalogue: ['Stationery', tCatalogue], logins: ['Logins', tLogins], customers: ['Customers', tCustomers], settings: ['Settings', tSettings]};
+const TABS = {orders: ['Orders', tOrders], enq: ['ZenHub enquiries', tEnq], shop: ['Shops, plans, credits', tShop], designs: ['Custom prints', tDesigns], catalogue: ['Stationery', tCatalogue], logins: ['Logins', tLogins], customers: ['Customers', tCustomers], settings: ['Settings', tSettings]};
 function render(){
   $('nav').innerHTML = me ? '<a href="#" data-logout="1">Log out</a>' : '';
   if (!me) { $('app').innerHTML = viewLogin(); return; }
@@ -130,9 +155,10 @@ function render(){
 const done = async (error, msg) => { toast(error ? (error.message || 'Failed') : msg); await load(); render(); };
 
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-logout],[data-tab],[data-reload],[data-lreset],[data-ltoggle],[data-cedit],[data-cnew]'); if (!b) return; const d = b.dataset;
+  const b = e.target.closest('[data-logout],[data-tab],[data-reload],[data-lreset],[data-ltoggle],[data-cedit],[data-cnew],[data-copy]'); if (!b) return; const d = b.dataset;
   if (d.logout) { e.preventDefault(); await sb.auth.signOut(); me = null; ok = false; render(); }
   if (d.tab) { tab = d.tab; render(); }
+  if (d.copy) { try { await navigator.clipboard.writeText(d.copy); toast('Approval link copied'); } catch { prompt('Copy this link:', d.copy); } return; }
   if (d.cedit) { cedit = d.cedit; render(); scrollTo(0, 0); return; }
   if (d.cnew) { cedit = null; render(); return; }
   if (d.reload) { await load(); render(); toast('Refreshed'); }
@@ -143,6 +169,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.dstat) { const {error} = await sb.from('design_requests').update({status: t.value}).eq('id', t.dataset.dstat); done(error, 'Status saved'); return; }
   if (t.dataset.ccat) { ccat = t.value; render(); return; }
   if (t.dataset.enqst) { const {error} = await sb.from('enquiries').update({status: t.value}).eq('id', t.dataset.enqst); done(error, 'Saved'); }
   if (t.dataset.plan) { if (!confirm(`Change plan to ${t.value}?`)) { render(); return; } const {error} = await sb.rpc('change_plan', {p_shop: t.dataset.plan, p_plan: t.value}); done(error, 'Plan changed'); }
@@ -156,6 +183,14 @@ document.addEventListener('submit', async e => {
     const areas = v('areas').split('\n').map(l => l.split(',').map(x => x.trim())).filter(x => /^[1-9]\d{5}$/.test(x[0]) && x[1]).map(([pin, name, c]) => ({pin, name, charge: Math.max(0, Number(c) || 0)}));
     const {error} = await sb.from('shops').update({delivery_spots: v('spots').split('\n').map(x => x.trim()).filter(Boolean), free_delivery_above: v('free') === '' ? null : Number(v('free')), min_order_outside: Number(v('min')) || 0, pickup_address: v('pick') || null, delivery_areas: areas}).eq('id', f.dataset.deliv);
     return done(error, 'Delivery settings saved'); }
+  if (f.dataset.proof) {
+    const file = f.elements.file.files[0], price = Number(v('price')); if (!file || !(price > 0)) return;
+    const path = f.dataset.proof + '/proof-' + Date.now() + '.' + ((file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg');
+    const up = await sb.storage.from('designs').upload(path, file, {contentType: file.type});
+    if (up.error) { toast("Couldn't upload the proof"); return; }
+    const {error} = await sb.from('design_requests').update({proof_path: path, price, status: 'proof_sent', customer_comment: null}).eq('id', f.dataset.proof);
+    if (!error) { try { await navigator.clipboard.writeText(location.origin + '/proof.html?id=' + f.dataset.proof); } catch {} }
+    return done(error, 'Proof sent. Approval link copied: share it with the customer.'); }
   if (f.id === 'catf') {
     const n = k => v(k) === '' ? null : Number(v(k));
     const row = {name: v('name'), category: v('category'), price: n('price'), amazon_price: n('amazon_price'), pack: v('pack') || null, amazon_url: v('amazon_url') || null,

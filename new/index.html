@@ -32,6 +32,7 @@ const SRC = new URLSearchParams(location.search).get('src') || 'direct';
 const LAST = 'zh-last-order';
 let shop = null, open = true, products = [], cat = 'All', basket = [], pick = {}, order = null, poll = 0, busy = false, err = '';
 let form = {type:'regular', loc:'campus', mode:'pickup', address:'', landmark:'', pin:'', name:'', phone:'', spot:'', slot:SLOTS[0], note:'', opt_in:false, share:false};
+let pr = {prod:'tshirt', colour:'#ffffff', img:null, logo:'', logoName:'', x:0.5, y:0.45, scale:70, text:'', qty:'', by:'', name:'', phone:'', note:'', order:null, sent:null};
 let stock = [], scat = 'All', quote = {}, qform = {name:'', phone:'', note:''}, qsent = false;
 let enq = null, enqForm = {name:'', phone:'', qty:'', by:'', note:''}, asked = new Set();
 
@@ -60,11 +61,11 @@ function storeView(where){
   const sum = lines.reduce((a, l) => a + l.s.price * l.q, 0), track = where === 'track' && order;
   const ok = lines.length && (track || (qform.name.trim().length > 1 && /^[6-9]\d{9}$/.test(qform.phone)));
   return `<section id="store" style="margin-top:32px"><h2>ZenHub stationery</h2>
-  <p class="sub">Files, folders, bags and office supplies at online prices, delivered on campus. Bulk rates for departments and hostels.${track ? ` Your ${rs(PERK.off)} perk applies above ${rs(PERK.above)}.` : ''}</p>
+  <p class="sub">Files, folders, bags and office supplies at online prices, delivered on campus. Made to order, with bulk rates for departments and hostels.${track ? ` Your ${rs(PERK.off)} perk applies above ${rs(PERK.above)}.` : ''}</p>
   ${cats.length > 2 ? `<div class="chips" role="group" aria-label="Stationery categories">${cats.map(c => `<button data-scat="${esc(c)}" aria-pressed="${c === scat}">${esc(c)}</button>`).join('')}</div>` : ''}
   <div class="items">${list.map(s => { const q = quote[s.id] || 0; return `<div class="card item">${s.image ? `<img class="pic" src="${imgZ(s.image)}" alt="${esc(s.name)}" loading="lazy" width="520" height="390">` : ''}<b>${esc(s.name)}</b>
     <p>${esc(s.description || '')}${s.pack ? ` <span class="note">${esc(s.pack)}</span>` : ''}</p>
-    <p class="note" style="margin:0">Minimum ${s.min_qty} · ready in ${s.lead_days}+ days</p>
+    <p class="note" style="margin:0">Minimum ${s.min_qty} · delivered in about ${s.lead_days} days after you confirm</p>
     <div class="row"><span class="price" style="flex:1">${rs(s.price)}${s.amazon_price > s.price ? ` <s class="note">${rs(s.amazon_price)}</s>` : ''}</span>
     ${q ? `<span class="qty"><button data-sdec="${s.id}" aria-label="Less">−</button>${q}<button data-sinc="${s.id}" aria-label="More">+</button></span>` : `<button class="dk" data-sadd="${s.id}">Add</button>`}</div></div>`; }).join('')}</div>
   ${lines.length ? `<form id="qf" class="card" style="margin-top:16px;max-width:720px"><h3 style="margin-top:0">Your stationery list</h3>
@@ -72,10 +73,68 @@ function storeView(where){
     <div class="sum"><span class="big">Estimated total</span><span class="big">${rs(sum)}</span></div>
     ${track ? '' : `<div class="set"><label>Your name<input id="q_name" value="${esc(qform.name)}" autocomplete="name"></label><label>Mobile number<input id="q_phone" inputmode="numeric" value="${esc(qform.phone)}" autocomplete="tel"></label></div>`}
     <label>Delivery place, department, or anything else<textarea id="q_note" rows="2">${esc(qform.note)}</textarea></label>
-    <p class="note">Nothing to pay now. ZenHub calls you to confirm stock, the final price and delivery, and you pay on delivery.</p>
+    <p class="note">Nothing to pay now. Everything is made to order: ZenHub calls you to confirm the price and delivery date, then orders it from the supplier. You pay on delivery.</p>
     <button class="pri" ${ok && !busy ? '' : 'disabled'}>Send my list to ZenHub</button></form>`
   : qsent ? '<p class="note" style="margin-top:12px"><b>List sent.</b> ZenHub will call you to confirm.</p>' : ''}
   </section>`;
+}
+
+
+/* ---------- custom printing: design, live mockup, proof approval ---------- */
+const AREAS = {tshirt:[205,170,190,220], bag:[195,250,210,200], mug:[190,215,170,190], bottle:[250,250,100,190], files:[190,140,220,260],
+  diary:[205,160,190,220], pen:[190,280,220,40], laptop:[190,175,220,150], badge:[215,180,170,140], giftbox:[195,270,210,170]};
+function drawMock(clean){
+  const c = $('mk'); if (!c) return; const g = c.getContext('2d'), P = PRINT.find(p => p.id === pr.prod), col = pr.colour;
+  g.clearRect(0, 0, 600, 600); g.fillStyle = '#f1efe9'; g.fillRect(0, 0, 600, 600);
+  g.fillStyle = col; g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 3; g.lineJoin = 'round';
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); g.stroke(); };
+  const path = pts => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); g.stroke(); };
+  ({
+    tshirt: () => path([[220,90],[260,110],[340,110],[380,90],[490,150],[455,230],[410,210],[410,520],[190,520],[190,210],[145,230],[110,150]]),
+    bag: () => { g.beginPath(); g.lineWidth = 14; g.strokeStyle = col; g.arc(240, 200, 45, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(360, 200, 45, Math.PI, 0); g.stroke(); g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.25)'; rr(150, 200, 300, 330, 10); },
+    mug: () => { g.beginPath(); g.lineWidth = 26; g.strokeStyle = col; g.arc(390, 300, 62, -Math.PI / 2, Math.PI / 2); g.stroke(); g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.25)'; rr(160, 170, 230, 290, 18); },
+    bottle: () => { rr(265, 70, 70, 50, 8); path([[265,120],[335,120],[365,190],[365,530],[235,530],[235,190]]); },
+    files: () => { rr(160, 90, 280, 420, 8); g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(160, 90, 18, 420); },
+    diary: () => { rr(185, 100, 230, 400, 12); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(380, 100, 10, 400); },
+    pen: () => { rr(70, 270, 460, 60, 30); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(110, 255, 120, 12); },
+    laptop: () => { rr(110, 120, 380, 250, 14); g.fillStyle = '#9ca3af'; path([[90,380],[510,380],[540,420],[60,420]]); },
+    badge: () => { rr(200, 130, 200, 320, 14); g.fillStyle = '#f1efe9'; g.beginPath(); g.roundRect(275, 145, 50, 12, 6); g.fill(); },
+    giftbox: () => { rr(130, 240, 340, 280, 6); rr(115, 195, 370, 60, 6); g.fillStyle = '#b91c1c'; g.fillRect(285, 195, 30, 325); },
+  })[pr.prod]();
+  const [ax, ay, aw, ah] = AREAS[pr.prod];
+  if (!clean) { g.setLineDash([6, 6]); g.strokeStyle = 'rgba(120,120,120,.6)'; g.lineWidth = 1.5; g.strokeRect(ax, ay, aw, ah); g.setLineDash([]); }
+  const light = /^#(f|e|d)/i.test(col), th = pr.text ? Math.min(28, ah * 0.18) : 0;
+  if (pr.img) { const k = Math.min(aw / pr.img.width, (ah - th) / pr.img.height) * pr.scale / 100, w = pr.img.width * k, h = pr.img.height * k;
+    g.drawImage(pr.img, ax + (aw - w) * pr.x, ay + (ah - th - h) * pr.y, w, h); }
+  else { g.fillStyle = light ? '#6b7280' : '#d1d5db'; g.font = '600 16px Outfit, sans-serif'; g.textAlign = 'center'; g.fillText('Your logo here', ax + aw / 2, ay + ah / 2); }
+  if (pr.text) { g.fillStyle = light ? '#111' : '#fff'; g.font = `700 ${th}px Outfit, sans-serif`; g.textAlign = 'center'; g.fillText(pr.text, ax + aw / 2, ay + ah - th * 0.25, aw); }
+  g.fillStyle = '#6b7280'; g.font = '14px Outfit, sans-serif'; g.textAlign = 'left'; g.fillText(`${P.name} · ${P.method} · sample mockup`, 16, 588);
+}
+function viewPrint(){
+  const P = PRINT.find(p => p.id === pr.prod), d = new Date(); d.setDate(d.getDate() + P.days); const minBy = d.toISOString().slice(0, 10);
+  const fromOrder = pr.order && order && order.id === pr.order, q = Number(pr.qty);
+  const ok = !busy && pr.logo && q >= PRINT_MOQ && (fromOrder || (pr.name.trim().length > 1 && /^[6-9]\d{9}$/.test(pr.phone))) && (!pr.by || pr.by >= minBy);
+  return `<p style="margin:0 0 8px"><a href="#home">← ZenHub</a></p><h1>Custom printing</h1>
+  <p class="sub">T-shirts, bags, mugs, bottles, files, diaries, ID cards and corporate gift boxes with your logo or event design. Minimum ${PRINT_MOQ} pieces. Made to order: we buy and print only after you approve the final proof.</p>
+  ${pr.sent ? `<div class="banner"><b>Request sent.</b> ZenHub will prepare a final proof and price. Check and approve it here: <a href="proof.html?id=${pr.sent}">your approval page</a>. Keep this link.</div>` : ''}
+  <div class="grid2"><section>
+    <div class="chips" role="group" aria-label="Product">${PRINT.map(p => `<button data-pprod="${p.id}" aria-pressed="${p.id === pr.prod}">${esc(p.name)}</button>`).join('')}</div>
+    <div class="card"><canvas id="mk" width="600" height="600" style="width:100%;max-width:520px;aspect-ratio:1;touch-action:none;border-radius:12px;display:block;margin:0 auto;cursor:move" aria-label="Mockup preview"></canvas>
+      <p class="note">${esc(P.method)} · ready in about ${P.days} days after you approve. Drag your logo to move it.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">Colour</span>${P.colours.map(c => `<button type="button" data-pcol="${c}" aria-label="Colour ${c}" aria-pressed="${c === pr.colour}" style="width:34px;min-height:34px;padding:0;border-radius:50%;background:${c};outline:${c === pr.colour ? '3px solid var(--green)' : 'none'};outline-offset:2px"></button>`).join('')}</div>
+      <label>Logo size<input type="range" id="p_scale" min="20" max="100" value="${pr.scale}"></label></div>
+  </section>
+  <aside class="card sticky"><form id="pf"><h2>Your design</h2>
+    <label>Upload your logo or design (PNG with a clear background looks best)<input type="file" id="p_logo" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>
+    ${pr.logoName ? `<p class="note">Using: ${esc(pr.logoName)}</p>` : ''}
+    <label>Text to print (optional)<input id="p_text" maxlength="40" value="${esc(pr.text)}" placeholder="e.g. Techfest 2027"></label>
+    <div class="set"><label>Quantity (min ${PRINT_MOQ})<input id="p_qty" inputmode="numeric" value="${esc(pr.qty)}" placeholder="${PRINT_MOQ}"></label><label>Needed by<input id="p_by" type="date" min="${minBy}" value="${esc(pr.by)}"></label></div>
+    ${pr.qty && q < PRINT_MOQ ? `<p class="err">Custom printing starts at ${PRINT_MOQ} pieces.</p>` : ''}${pr.by && pr.by < minBy ? `<p class="err">The earliest date is ${dd(minBy)}.</p>` : ''}
+    ${fromOrder ? `<p class="note">We'll use the name and number from order ${esc(order.order_no)}.</p>` : `<div class="set"><label>Your name<input id="p_name" autocomplete="name" value="${esc(pr.name)}"></label><label>Mobile number<input id="p_phone" inputmode="numeric" autocomplete="tel" value="${esc(pr.phone)}"></label></div>`}
+    <label>Details (sizes, colours, print on both sides, event or company name)<textarea id="p_note" rows="3">${esc(pr.note)}</textarea></label>
+    <ol class="note" style="padding-left:18px;margin:8px 0"><li>Send this request with your design.</li><li>ZenHub sends a final proof and price to your approval page.</li><li>You approve it, or ask for changes.</li><li>We order the items, print and deliver. You pay on delivery.</li></ol>
+    <button class="pri" style="width:100%" ${ok ? '' : 'disabled'}>${busy ? 'Sending…' : 'Send for proof'}</button>
+  </form></aside></div>`;
 }
 
 /* ---------- home: all shops + ZenHub ---------- */
@@ -102,7 +161,7 @@ function viewHome(){
     <div class="card" style="border-style:dashed;background:transparent"><h2 style="margin:0 0 4px">Run a shop near NITPY?</h2><p class="note" style="margin:0">Get orders from campus and nearby customers with ZenHub. Talk to ZenHub at <a href="https://www.zenhubenterprises.co.in" target="_blank" rel="noopener">zenhubenterprises.co.in</a>.</p></div>
   </div>
   <h2 style="margin-top:32px">From ZenHub</h2>
-  <p class="sub">Products and custom software for departments, hostels, events and offices. Bulk orders welcome.</p>
+  <p class="sub">Products and custom software for departments, hostels, events and offices. Everything is made to order, and bulk orders are welcome.</p>
   <div class="inst">
     <div><p class="perk-k">For NITPY departments, hostels and offices</p>
       <h2>The app you order food on is ZenHub software. We can build one for your office.</h2>
@@ -114,7 +173,7 @@ function viewHome(){
     ${ZH_ITEMS.filter(i => !i.hide).map(it => `<div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="pill" style="width:fit-content">${it.cta === 'Book a demo' ? 'Demo in ' + it.days + ' days' : 'Ready in ' + it.days + '+ days'}</span>
       <h2 style="margin:0">${esc(it.name)}</h2><p class="note" style="margin:0;flex:1">${esc(it.what)}</p>
       ${it.min ? `<p class="note" style="margin:0">Minimum: ${esc(it.min)}</p>` : ''}
-      <button type="button" data-enq="${it.id}">${esc(it.cta)}</button></div>`).join('')}
+      <button type="button" ${it.go ? `data-go="${it.go}"` : `data-enq="${it.id}"`}>${esc(it.cta)}</button></div>`).join('')}
   </div>
   ${enq ? enquiryForm(ZH_ITEMS.find(i => i.id === enq)) : ''}
   ${storeView('home')}`;
@@ -183,7 +242,7 @@ function perkCard(o){
     <h2>Your order unlocked a ZenHub perk: ${rs(PERK.off)} off</h2>
     <p class="perk-s">Use it on any ZenHub product or service above ${rs(PERK.above)} in the next ${PERK.days} days. Your code <b class="code">${code}</b> is saved to your number, so there's nothing to remember.</p>
     <div class="perk-grid">${ZH_ITEMS.filter(i => !i.hide).map(it => `<div class="perk-i"><b>${esc(it.name)}</b><span>${it.cta === 'Book a demo' ? 'Demo in ' + it.days + ' days' : 'Ready in ' + it.days + '+ days'}</span>
-      ${asked.has(it.id) ? '<span class="perk-ok">Requested. ZenHub will call you.</span>' : `<button type="button" data-perk="${it.id}" data-code="${code}">${esc(it.cta === 'Ask for a quote' ? 'Get a quote' : it.cta)}</button>`}</div>`).join('')}</div>
+      ${asked.has(it.id) ? '<span class="perk-ok">Requested. ZenHub will call you.</span>' : it.go ? `<button type="button" data-go="${it.go}">${esc(it.cta)}</button>` : `<button type="button" data-perk="${it.id}" data-code="${code}">${esc(it.cta === 'Ask for a quote' ? 'Get a quote' : it.cta)}</button>`}</div>`).join('')}</div>
     <p class="perk-s" style="margin-top:14px">Work in a department or office? The app you just ordered on is ZenHub software, and we build custom software too. ${asked.has('check') ? '<b style="color:#4ade80">Free check requested.</b>' : `<button type="button" data-perk="check" data-code="${code}" style="min-height:32px;padding:2px 10px;background:transparent;color:#10E58A;border-color:#10E58A66">Book a free software check</button>`}</p>
     <p class="perk-s" style="margin-top:8px">One tap sends your request with the name and number from this order. No forms.</p>
     <label class="perk-n"><input type="checkbox" data-notify="1" ${o.opt_in ? 'checked' : ''}> Tell me when new shops and offers come to ZenHub near NITPY</label>
@@ -210,16 +269,17 @@ function viewTrack(){
 }
 
 /* ---------- routing ---------- */
-const VIEWS = {home: viewHome, order: viewOrder, track: viewTrack};
+const VIEWS = {home: viewHome, order: viewOrder, track: viewTrack, print: viewPrint};
 function redraw(){ if (route() === 'track') { const y = scrollY; $('app').innerHTML = viewTrack(); scrollTo(0, y); } else render(); }
 function route(){ const h = location.hash.slice(1); return VIEWS[h] ? h : (localStorage.getItem(LAST) && !h ? 'track' : 'order'); }
 function render(){
   const r = route();
-  document.documentElement.dataset.brand = r === 'home' ? 'zh' : 'shop';
+  document.documentElement.dataset.brand = r === 'home' || r === 'print' ? 'zh' : 'shop';
   for (const a of $('nav').children) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + (r === 'track' ? 'order' : r));
   const f = document.activeElement?.id; $('app').innerHTML = VIEWS[r]();
   if (f && $(f)) { const e = $(f); e.focus(); if (e.setSelectionRange && /text|tel|search/.test(e.type || 'text')) try { e.setSelectionRange(e.value.length, e.value.length); } catch {} }
   clearTimeout(poll);
+  if (r === 'print') drawMock();
   if (r === 'track') refresh();
 }
 async function refresh(){
@@ -245,6 +305,9 @@ app.addEventListener('click', async e => {
   else if (d.perk) { b.disabled = true; const it = ZH_ITEMS.find(i => i.id === d.perk);
     try { await api('enquiry', {item: it.name, order_id: order.id, perk_code: d.code, source: 'After Amora order ' + order.order_no}); asked.add(it.id); $('app').innerHTML = viewTrack(); toast(`Sent. ZenHub will call you about ${it.name.toLowerCase()}.`); }
     catch (x) { toast(x.message); b.disabled = false; } }
+  else if (d.go) { if (route() === 'track' && order) pr.order = order.id; location.hash = d.go; scrollTo(0, 0); }
+  else if (d.pprod) { pr.prod = d.pprod; const P = PRINT.find(p => p.id === pr.prod); if (!P.colours.includes(pr.colour)) pr.colour = P.colours[0]; render(); }
+  else if (d.pcol) { pr.colour = d.pcol; render(); }
   else if (d.scat || d.sadd || d.sinc || d.sdec) {
     if (d.scat) scat = d.scat;
     const id = d.sadd || d.sinc || d.sdec, it = stock.find(x => x.id === id);
@@ -258,6 +321,15 @@ app.addEventListener('click', async e => {
 });
 app.addEventListener('change', async e => {
   const t = e.target;
+  if (t.id === 'p_logo') { const file = t.files[0]; if (!file) return;
+    if (file.size > 4e6) { toast('Please use a file under 4 MB'); t.value = ''; return; }
+    const src = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
+    const im = new Image(); im.onload = () => {
+      const k = Math.min(1, 1400 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k) || 600; cv.height = Math.round(im.height * k) || 600;
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      pr.img = im; pr.logo = file.type === 'image/svg+xml' ? src : cv.toDataURL('image/png'); if (pr.logo.length > 5.4e6) pr.logo = cv.toDataURL('image/jpeg', 0.9);
+      pr.logoName = file.name; render(); };
+    im.onerror = () => toast("Couldn't read that image. Try a PNG or JPG."); im.src = src; return; }
   if (t.name === 'otype') { form.type = t.value; render(); }
   if (t.name === 'loc') { form.loc = t.value; render(); }
   if (t.name === 'mode') { form.mode = t.value; render(); }
@@ -269,6 +341,10 @@ app.addEventListener('change', async e => {
 });
 app.addEventListener('input', e => {
   const t = e.target;
+  const pm = {p_text:'text', p_scale:'scale', p_qty:'qty', p_by:'by', p_name:'name', p_phone:'phone', p_note:'note'}[t.id];
+  if (pm) { pr[pm] = t.id === 'p_phone' ? t.value.replace(/\D/g, '').slice(0, 10) : t.id === 'p_qty' ? t.value.replace(/\D/g, '').slice(0, 6) : t.id === 'p_scale' ? Number(t.value) : t.value;
+    if (t.id === 'p_phone') t.value = pr.phone; if (t.id === 'p_qty') t.value = pr.qty;
+    if (['p_text', 'p_scale'].includes(t.id)) drawMock(); else if (t.id !== 'p_note') render(); return; }
   const qm = {q_name:'name', q_phone:'phone', q_note:'note'}[t.id];
   if (qm) { qform[qm] = t.id === 'q_phone' ? t.value.replace(/\D/g, '').slice(0, 10) : t.value; if (t.id === 'q_phone') t.value = qform.phone; if (t.id !== 'q_note') render(); return; }
   const em = {e_name:'name', e_phone:'phone', e_qty:'qty', e_by:'by', e_note:'note'}[t.id];
@@ -288,6 +364,15 @@ app.addEventListener('submit', async e => {
         address: form.address, landmark: form.landmark, pin: form.pin || null, src: SRC});
       localStorage.setItem(LAST, r.order_id); basket = []; order = null; busy = false; location.hash = '#track';
     } catch (x) { busy = false; err = x.message; render(); }
+  } else if (e.target.id === 'pf') {
+    const fromOrder = pr.order && order && order.id === pr.order; busy = true; render();
+    try { const r = await api('design', {product: pr.prod, colour: pr.colour, text: pr.text, qty: Number(pr.qty), needed_by: pr.by || null, note: pr.note,
+        logo: pr.logo, mockup: (drawMock(true), $('mk').toDataURL('image/jpeg', 0.85)), source: fromOrder ? 'Custom print after Amora order ' + order.order_no : 'Custom print page',
+        ...(fromOrder ? {order_id: order.id} : {name: pr.name.trim(), phone: pr.phone})});
+      pr.sent = r.id; try { localStorage.setItem('zh-designs', JSON.stringify([r.id, ...JSON.parse(localStorage.getItem('zh-designs') || '[]')].slice(0, 10))); } catch {}
+      toast('Sent. ZenHub will send your proof.'); scrollTo(0, 0); }
+    catch (x) { toast(x.message); }
+    busy = false; render();
   } else if (e.target.id === 'qf') {
     const lines = Object.entries(quote).map(([id, q]) => ({s: stock.find(x => x.id === id), q})).filter(l => l.s && l.q > 0);
     const sum = lines.reduce((a, l) => a + l.s.price * l.q, 0), track = route() === 'track' && order;
@@ -307,6 +392,13 @@ app.addEventListener('submit', async e => {
   }
 });
 
+let drag = false;
+const dragTo = e => { const c = $('mk'); if (!c || !pr.img) return; const b = c.getBoundingClientRect(), [ax, ay, aw, ah] = AREAS[pr.prod];
+  const x = (e.clientX - b.left) * 600 / b.width, y = (e.clientY - b.top) * 600 / b.height;
+  pr.x = Math.min(1, Math.max(0, (x - ax) / aw)); pr.y = Math.min(1, Math.max(0, (y - ay) / ah)); drawMock(); };
+app.addEventListener('pointerdown', e => { if (e.target.id === 'mk') { drag = true; e.target.setPointerCapture(e.pointerId); dragTo(e); } });
+app.addEventListener('pointermove', e => { if (drag && e.target.id === 'mk') dragTo(e); });
+app.addEventListener('pointerup', () => { drag = false; });
 load().then(render).catch(() => { $('app').innerHTML = '<p class="err">Couldn\'t load the menu. Please check your connection and refresh.</p>'; });
 render();
 }

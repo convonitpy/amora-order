@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" data-brand="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Approve your print | ZenHub</title>
+<link rel="icon" href="zenhub-logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>.pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}.pics img{width:100%;border-radius:12px;background:#f1efe9;display:block}.err{color:var(--red)}</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a class="brand" href="/#home" style="display:flex;gap:12px;align-items:center"><img src="zenhub-logo.webp" alt="ZenHub" width="160" height="37" style="height:37px;width:auto;display:block"><span><small style="margin-top:0">Custom printing</small></span></a>
+</div></header>
+<main class="wrap" id="app"><p class="loading">Loading your design…</p></main>
+<footer class="wrap" style="padding:28px 16px 40px;color:var(--mute);font-size:14px">© 2027 ZenHub. Developed by <a href="https://www.zenhubenterprises.co.in" target="_blank" rel="noopener">ZenHub</a>.</footer>
+<div class="toast" id="toast" role="status"></div>
+<script src="common.js"></script>
+<script>
+{
+const id = new URLSearchParams(location.search).get('id');
+let d = null, comment = '', busy = false;
+const STATUS = {new: 'ZenHub is preparing your proof', proof_sent: 'Your proof is ready. Please check it', changes: 'ZenHub is making your changes', approved: 'Approved. We are ordering and printing', ordered: 'Ordered and being printed', delivered: 'Delivered', cancelled: 'Cancelled'};
+async function load(){
+  try { d = await api('proof?id=' + encodeURIComponent(id || ''), null, 'GET'); } catch (x) { d = {error: x.message}; }
+  render();
+}
+function render(){
+  if (!d) return;
+  if (d.error) { $('app').innerHTML = `<h1>Design not found</h1><p class="sub">Please check the link ZenHub sent you.</p>`; return; }
+  const waiting = d.status === 'proof_sent' && d.proof_url;
+  $('app').innerHTML = `<h1>${esc(d.product_label)} × ${d.qty}</h1>
+  <p class="sub"><span class="pill ${d.status === 'approved' || d.status === 'delivered' ? 'ok' : ''}">${esc(STATUS[d.status] || d.status)}</span>${d.needed_by ? ` · needed by ${dd(d.needed_by)}` : ''}</p>
+  <div class="pics">
+    ${d.proof_url ? `<figure class="card" style="margin:0"><img src="${esc(d.proof_url)}" alt="Final proof from ZenHub"><figcaption><b>Final proof from ZenHub</b><br><span class="note">This is what we will print.</span></figcaption></figure>` : ''}
+    ${d.mockup_url ? `<figure class="card" style="margin:0"><img src="${esc(d.mockup_url)}" alt="Your mockup"><figcaption><b>Your mockup</b><br><span class="note">The sample you made when you sent the request.</span></figcaption></figure>` : ''}
+  </div>
+  ${d.price ? `<div class="card" style="margin-top:16px;max-width:720px"><div class="sum"><span class="big">Total price (incl. GST)</span><span class="big price">${rs(d.price)}</span><span>Per piece</span><span>${rs(d.price / d.qty)}</span></div><p class="note">Pay on delivery. Made to order: we buy and print the items only after you approve.</p></div>` : ''}
+  ${waiting ? `<div class="card" style="margin-top:16px;max-width:720px"><h2 style="margin-top:0">Check everything: spelling, logo, colours, size and quantity.</h2>
+    <label>Comments or changes (needed if you ask for changes)<textarea id="cm" rows="3">${esc(comment)}</textarea></label>
+    <div class="tools"><button class="pri" data-act="approve" ${busy ? 'disabled' : ''}>Approve and print</button><button data-act="changes" ${busy ? 'disabled' : ''}>Ask for changes</button></div>
+    <p class="note">Once you approve, the design can't be changed.</p></div>`
+  : d.status === 'changes' ? `<p class="note" style="margin-top:16px">Your changes: ${esc(d.customer_comment || '')}. ZenHub will send a new proof here.</p>`
+  : d.status === 'new' ? `<p class="note" style="margin-top:16px">We'll prepare your final proof and price, usually within a working day. Come back to this page to approve it.</p>` : ''}`;
+}
+document.addEventListener('input', e => { if (e.target.id === 'cm') comment = e.target.value; });
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act;
+  if (act === 'changes' && !comment.trim()) { toast('Tell us what to change'); return; }
+  if (act === 'approve' && !confirm('Approve this design for printing?')) return;
+  busy = true; render();
+  try { await api('proof', {id, action: act, comment}); toast(act === 'approve' ? 'Approved. Thank you!' : 'Sent. ZenHub will update your proof.'); comment = ''; }
+  catch (x) { toast(x.message); }
+  busy = false; load();
+});
+load();
+}
+</script>
+</body>
+</html>
