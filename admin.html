@@ -23,7 +23,7 @@
 <script>
 {
 const sb = supabase.createClient(SB, ANON);
-let lastId = '', me = null, ok = false, tab = 'orders', err = '', D = {};
+let lastId = '', me = null, ok = false, tab = 'orders', err = '', D = {}, ccat = 'All', cedit = null;
 
 async function boot(){ const {data: {session}} = await sb.auth.getSession(); me = session?.user || null; if (me) await check(); render(); }
 async function check(){ const {data} = await sb.rpc('is_admin'); ok = !!data; if (ok) await load(); }
@@ -36,8 +36,9 @@ async function load(){
     sb.from('shop_staff').select('*').order('created_at'),
     sb.from('settings').select('*').maybeSingle(),
     sb.from('customers').select('name,phone,offers_opt_in,share_contact,created_at').order('created_at', {ascending: false}).limit(500),
-    sb.from('invoices').select('*').order('created_at', {ascending: false}).limit(50)]);
-  [D.orders, D.enq, D.state, D.shops, D.staff, D.settings, D.customers, D.invoices] = q.map(r => r.data || []);
+    sb.from('invoices').select('*').order('created_at', {ascending: false}).limit(50),
+    sb.from('catalogue').select('*').order('sort')]);
+  [D.orders, D.enq, D.state, D.shops, D.staff, D.settings, D.customers, D.invoices, D.cat] = q.map(r => r.data || []);
 }
 const shopName = id => (D.shops.find(s => s.id === id) || {}).name || '';
 const ms = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); };
@@ -99,7 +100,27 @@ function tSettings(){
   const s = D.settings || {}, n = (k, l) => `<label>${l}<input name="${k}" type="number" step="any" min="0" value="${esc(s[k])}"></label>`;
   return `<form id="sf" class="card"><h2>Plan settings</h2><div class="set">${n('growth_price', 'Growth ₹ / month')}${n('pro_price', 'Pro ₹ / month')}${n('gst_pct', 'GST %')}${n('free_monthly_orders', 'Free plan orders / month')}${n('warn_at', 'Warn shop at order no.')}${n('accept_timeout_min', 'Shop must reply within (min)')}${n('locked_timeout_min', 'Locked bulk order waits (min)')}${n('low_balance_days', 'Low-credit warning (days before)')}</div><button class="dk">Save settings</button></form>`;
 }
-const TABS = {orders: ['Orders', tOrders], enq: ['ZenHub enquiries', tEnq], shop: ['Shops, plans, credits', tShop], logins: ['Logins', tLogins], customers: ['Customers', tCustomers], settings: ['Settings', tSettings]};
+
+function tCatalogue(){
+  const cats = ['All', ...new Set(D.cat.map(c => c.category))], list = D.cat.filter(c => ccat === 'All' || c.category === ccat), e = D.cat.find(c => c.id === cedit) || {};
+  const f = (k, l, t = 'text', x = '') => `<label>${l}<input name="${k}" type="${t}" ${t === 'number' ? 'step="any" min="0"' : ''} value="${esc(e[k] ?? '')}" ${x}></label>`;
+  return `<div class="card" style="margin-bottom:16px"><h2>${cedit ? 'Edit: ' + esc(e.name) : 'Add a stationery item'}</h2>
+    <form id="catf"><div class="set">${f('name', 'Name', 'text', 'required')}${f('category', 'Category', 'text', 'required list="catlist"')}</div><datalist id="catlist">${cats.slice(1).map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <div class="set">${f('price', 'Your price ₹ (incl. GST)', 'number')}${f('amazon_price', 'Amazon.in price ₹', 'number')}${f('pack', 'Pack (e.g. 1 piece, pack of 10)')}</div>
+    <div class="set">${f('amazon_url', 'Amazon.in link (only you see it)', 'url')}${f('image', 'Photo file in /img/zh/ (e.g. box-file-1501.jpg) or https link')}</div>
+    <div class="set">${f('min_qty', 'Minimum quantity', 'number')}${f('lead_days', 'Ready in (days)', 'number')}${f('sort', 'Order on page', 'number')}</div>
+    ${f('description', 'Short description')}
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="active" ${e.active ? 'checked' : ''} style="width:auto"> Show on the website (needs a price and a photo)</label>
+    <div class="tools"><button class="dk">${cedit ? 'Save item' : 'Add item'}</button>${cedit ? '<button type="button" data-cnew="1">Cancel</button>' : ''}</div></form></div>
+  <div class="card"><div class="tools"><label>Category<select data-ccat="1">${cats.map(c => `<option ${c === ccat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+    <span class="note">${D.cat.filter(c => c.active).length} of ${D.cat.length} items are on the website. Drafts from SPS stay hidden until they have a price and photo.</span></div>
+  <table class="stack"><thead><tr><th>Item</th><th>Category</th><th>Price</th><th>Amazon.in</th><th>Photo</th><th>Website</th><th></th></tr></thead><tbody>
+  ${list.map(c => `<tr><td>${esc(c.name)}${c.pack ? `<br><span class="note">${esc(c.pack)}</span>` : ''}</td><td>${esc(c.category)}</td><td>${c.price ? rs(c.price) : '<span class="note">–</span>'}</td>
+    <td>${c.amazon_price ? rs(c.amazon_price) : ''}${c.amazon_url ? ` <a href="${esc(c.amazon_url)}" target="_blank" rel="noopener">link</a>` : ''}</td><td>${c.image ? 'Yes' : '<span class="note">No</span>'}</td>
+    <td>${c.active ? '<span class="pill ok">Live</span>' : '<span class="pill">Hidden</span>'}</td><td><button data-cedit="${c.id}" style="min-height:32px;padding:2px 10px">Edit</button></td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+const TABS = {orders: ['Orders', tOrders], enq: ['ZenHub enquiries', tEnq], shop: ['Shops, plans, credits', tShop], catalogue: ['Stationery', tCatalogue], logins: ['Logins', tLogins], customers: ['Customers', tCustomers], settings: ['Settings', tSettings]};
 function render(){
   $('nav').innerHTML = me ? '<a href="#" data-logout="1">Log out</a>' : '';
   if (!me) { $('app').innerHTML = viewLogin(); return; }
@@ -109,9 +130,11 @@ function render(){
 const done = async (error, msg) => { toast(error ? (error.message || 'Failed') : msg); await load(); render(); };
 
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-logout],[data-tab],[data-reload],[data-lreset],[data-ltoggle]'); if (!b) return; const d = b.dataset;
+  const b = e.target.closest('[data-logout],[data-tab],[data-reload],[data-lreset],[data-ltoggle],[data-cedit],[data-cnew]'); if (!b) return; const d = b.dataset;
   if (d.logout) { e.preventDefault(); await sb.auth.signOut(); me = null; ok = false; render(); }
   if (d.tab) { tab = d.tab; render(); }
+  if (d.cedit) { cedit = d.cedit; render(); scrollTo(0, 0); return; }
+  if (d.cnew) { cedit = null; render(); return; }
   if (d.reload) { await load(); render(); toast('Refreshed'); }
   const token = (await sb.auth.getSession()).data.session?.access_token;
   if (d.lreset) { const pw = prompt('New temporary password for this login (8+ characters). Share it privately:'); if (!pw) return;
@@ -120,6 +143,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.ccat) { ccat = t.value; render(); return; }
   if (t.dataset.enqst) { const {error} = await sb.from('enquiries').update({status: t.value}).eq('id', t.dataset.enqst); done(error, 'Saved'); }
   if (t.dataset.plan) { if (!confirm(`Change plan to ${t.value}?`)) { render(); return; } const {error} = await sb.rpc('change_plan', {p_shop: t.dataset.plan, p_plan: t.value}); done(error, 'Plan changed'); }
 });
@@ -132,6 +156,13 @@ document.addEventListener('submit', async e => {
     const areas = v('areas').split('\n').map(l => l.split(',').map(x => x.trim())).filter(x => /^[1-9]\d{5}$/.test(x[0]) && x[1]).map(([pin, name, c]) => ({pin, name, charge: Math.max(0, Number(c) || 0)}));
     const {error} = await sb.from('shops').update({delivery_spots: v('spots').split('\n').map(x => x.trim()).filter(Boolean), free_delivery_above: v('free') === '' ? null : Number(v('free')), min_order_outside: Number(v('min')) || 0, pickup_address: v('pick') || null, delivery_areas: areas}).eq('id', f.dataset.deliv);
     return done(error, 'Delivery settings saved'); }
+  if (f.id === 'catf') {
+    const n = k => v(k) === '' ? null : Number(v(k));
+    const row = {name: v('name'), category: v('category'), price: n('price'), amazon_price: n('amazon_price'), pack: v('pack') || null, amazon_url: v('amazon_url') || null,
+      image: v('image') || null, min_qty: n('min_qty') || 1, lead_days: n('lead_days') ?? 3, sort: n('sort') ?? 100, description: v('description') || null, active: f.elements.active.checked};
+    if (row.active && (!row.price || !row.image)) { toast('Add a price and a photo before showing it on the website'); return; }
+    const {error} = cedit ? await sb.from('catalogue').update(row).eq('id', cedit) : await sb.from('catalogue').insert(row);
+    if (!error) cedit = null; return done(error, 'Saved'); }
   if (f.id === 'sf') { const u = {}; for (const el of f.elements) if (el.name) u[el.name] = Number(el.value); const {error} = await sb.from('settings').update(u).eq('id', 1); return done(error, 'Settings saved'); }
   if (f.id === 'lgf') { const token = (await sb.auth.getSession()).data.session?.access_token;
     try { await api('logins', {action: 'create', shop_id: $('lg_shop').value, role: $('lg_role').value, login_id: $('lg_id').value.trim().toLowerCase(), name: $('lg_name').value.trim(), password: $('lg_pw').value}, 'POST', token); done(null, 'Login created. Give the user ID and temporary password to the shop privately.'); }

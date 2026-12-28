@@ -32,9 +32,11 @@ const SRC = new URLSearchParams(location.search).get('src') || 'direct';
 const LAST = 'zh-last-order';
 let shop = null, open = true, products = [], cat = 'All', basket = [], pick = {}, order = null, poll = 0, busy = false, err = '';
 let form = {type:'regular', loc:'campus', mode:'pickup', address:'', landmark:'', pin:'', name:'', phone:'', spot:'', slot:SLOTS[0], note:'', opt_in:false, share:false};
+let stock = [], scat = 'All', quote = {}, qform = {name:'', phone:'', note:''}, qsent = false;
 let enq = null, enqForm = {name:'', phone:'', qty:'', by:'', note:''}, asked = new Set();
 
 const imgUrl = f => '/img/' + encodeURIComponent(f) + '.jpg';
+const imgZ = f => /^https:\/\//.test(f) ? f : '/img/zh/' + encodeURIComponent(f);
 const prod = id => products.find(p => p.id === id);
 const total = () => basket.reduce((a, l) => a + prod(l.id).variants[l.v].price * l.qty, 0);
 const areaOf = pin => (shop.delivery_areas || []).find(a => a.pin === pin);
@@ -46,6 +48,34 @@ async function load(){
   products = await rest(`products?shop_id=eq.${s.id}&active=eq.true&select=id,category,name,description,variants,image&order=sort`);
   const o = await rest('rpc/shop_open', {method:'POST', body: JSON.stringify({p_slug: SHOP})}).catch(() => [{open:true}]);
   open = !o?.[0] || o[0].open !== false;
+  stock = await rest('catalogue?active=eq.true&select=id,category,name,description,pack,price,amazon_price,image,min_qty,lead_days&order=sort').catch(() => []);
+}
+
+
+/* ---------- ZenHub stationery store (quote list, ZenHub calls back) ---------- */
+function storeView(where){
+  if (!stock.length) return '';
+  const cats = ['All', ...new Set(stock.map(s => s.category))], list = stock.filter(s => scat === 'All' || s.category === scat);
+  const lines = Object.entries(quote).map(([id, q]) => ({s: stock.find(x => x.id === id), q})).filter(l => l.s && l.q > 0);
+  const sum = lines.reduce((a, l) => a + l.s.price * l.q, 0), track = where === 'track' && order;
+  const ok = lines.length && (track || (qform.name.trim().length > 1 && /^[6-9]\d{9}$/.test(qform.phone)));
+  return `<section id="store" style="margin-top:32px"><h2>ZenHub stationery</h2>
+  <p class="sub">Files, folders, bags and office supplies at online prices, delivered on campus. Bulk rates for departments and hostels.${track ? ` Your ${rs(PERK.off)} perk applies above ${rs(PERK.above)}.` : ''}</p>
+  ${cats.length > 2 ? `<div class="chips" role="group" aria-label="Stationery categories">${cats.map(c => `<button data-scat="${esc(c)}" aria-pressed="${c === scat}">${esc(c)}</button>`).join('')}</div>` : ''}
+  <div class="items">${list.map(s => { const q = quote[s.id] || 0; return `<div class="card item">${s.image ? `<img class="pic" src="${imgZ(s.image)}" alt="${esc(s.name)}" loading="lazy" width="520" height="390">` : ''}<b>${esc(s.name)}</b>
+    <p>${esc(s.description || '')}${s.pack ? ` <span class="note">${esc(s.pack)}</span>` : ''}</p>
+    <p class="note" style="margin:0">Minimum ${s.min_qty} · ready in ${s.lead_days}+ days</p>
+    <div class="row"><span class="price" style="flex:1">${rs(s.price)}${s.amazon_price > s.price ? ` <s class="note">${rs(s.amazon_price)}</s>` : ''}</span>
+    ${q ? `<span class="qty"><button data-sdec="${s.id}" aria-label="Less">−</button>${q}<button data-sinc="${s.id}" aria-label="More">+</button></span>` : `<button class="dk" data-sadd="${s.id}">Add</button>`}</div></div>`; }).join('')}</div>
+  ${lines.length ? `<form id="qf" class="card" style="margin-top:16px;max-width:720px"><h3 style="margin-top:0">Your stationery list</h3>
+    <ul class="lines">${lines.map(l => `<li><span>${l.q} × ${esc(l.s.name)}</span><span>${rs(l.s.price * l.q)}</span></li>`).join('')}</ul>
+    <div class="sum"><span class="big">Estimated total</span><span class="big">${rs(sum)}</span></div>
+    ${track ? '' : `<div class="set"><label>Your name<input id="q_name" value="${esc(qform.name)}" autocomplete="name"></label><label>Mobile number<input id="q_phone" inputmode="numeric" value="${esc(qform.phone)}" autocomplete="tel"></label></div>`}
+    <label>Delivery place, department, or anything else<textarea id="q_note" rows="2">${esc(qform.note)}</textarea></label>
+    <p class="note">Nothing to pay now. ZenHub calls you to confirm stock, the final price and delivery, and you pay on delivery.</p>
+    <button class="pri" ${ok && !busy ? '' : 'disabled'}>Send my list to ZenHub</button></form>`
+  : qsent ? '<p class="note" style="margin-top:12px"><b>List sent.</b> ZenHub will call you to confirm.</p>' : ''}
+  </section>`;
 }
 
 /* ---------- home: all shops + ZenHub ---------- */
@@ -86,7 +116,8 @@ function viewHome(){
       ${it.min ? `<p class="note" style="margin:0">Minimum: ${esc(it.min)}</p>` : ''}
       <button type="button" data-enq="${it.id}">${esc(it.cta)}</button></div>`).join('')}
   </div>
-  ${enq ? enquiryForm(ZH_ITEMS.find(i => i.id === enq)) : ''}`;
+  ${enq ? enquiryForm(ZH_ITEMS.find(i => i.id === enq)) : ''}
+  ${storeView('home')}`;
 }
 
 /* ---------- Amora order page ---------- */
@@ -174,11 +205,13 @@ function viewTrack(){
     <p class="note">${esc(TYPE[o.order_type] || '')} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</p>
     <div class="tools">${o.status === 'sent_to_shop' ? '<button class="bad" data-ccancel="1">Cancel order</button>' : ''}<button data-new="1">Place another order</button></div>
   </div>
-  ${perkCard(o)}`;
+  ${perkCard(o)}
+  ${o.status === 'cancelled_by_customer' || o.status === 'cancelled_by_shop' ? '' : storeView('track')}`;
 }
 
 /* ---------- routing ---------- */
 const VIEWS = {home: viewHome, order: viewOrder, track: viewTrack};
+function redraw(){ if (route() === 'track') { const y = scrollY; $('app').innerHTML = viewTrack(); scrollTo(0, y); } else render(); }
 function route(){ const h = location.hash.slice(1); return VIEWS[h] ? h : (localStorage.getItem(LAST) && !h ? 'track' : 'order'); }
 function render(){
   const r = route();
@@ -212,6 +245,14 @@ app.addEventListener('click', async e => {
   else if (d.perk) { b.disabled = true; const it = ZH_ITEMS.find(i => i.id === d.perk);
     try { await api('enquiry', {item: it.name, order_id: order.id, perk_code: d.code, source: 'After Amora order ' + order.order_no}); asked.add(it.id); $('app').innerHTML = viewTrack(); toast(`Sent. ZenHub will call you about ${it.name.toLowerCase()}.`); }
     catch (x) { toast(x.message); b.disabled = false; } }
+  else if (d.scat || d.sadd || d.sinc || d.sdec) {
+    if (d.scat) scat = d.scat;
+    const id = d.sadd || d.sinc || d.sdec, it = stock.find(x => x.id === id);
+    if (d.sadd) { quote[id] = it.min_qty; qsent = false; toast(`Added ${it.min_qty} × ${it.name}`); }
+    if (d.sinc) quote[id] += 1;
+    if (d.sdec) quote[id] = quote[id] - 1 < it.min_qty ? 0 : quote[id] - 1;
+    redraw();
+  }
   else if (d.enq) { enq = enq === d.enq ? null : d.enq; render(); if (enq) $('eqf')?.scrollIntoView({behavior: 'smooth', block: 'center'}); }
   else if (d.enqclose) { enq = null; render(); }
 });
@@ -228,6 +269,8 @@ app.addEventListener('change', async e => {
 });
 app.addEventListener('input', e => {
   const t = e.target;
+  const qm = {q_name:'name', q_phone:'phone', q_note:'note'}[t.id];
+  if (qm) { qform[qm] = t.id === 'q_phone' ? t.value.replace(/\D/g, '').slice(0, 10) : t.value; if (t.id === 'q_phone') t.value = qform.phone; if (t.id !== 'q_note') render(); return; }
   const em = {e_name:'name', e_phone:'phone', e_qty:'qty', e_by:'by', e_note:'note'}[t.id];
   if (em) { enqForm[em] = t.id === 'e_phone' ? t.value.replace(/\D/g, '').slice(0, 10) : t.value; if (t.id === 'e_phone') t.value = enqForm.phone; if (t.id !== 'e_note') render(); return; }
   const m = {f_name:'name', f_phone:'phone', f_note:'note', f_pin:'pin', f_address:'address', f_landmark:'landmark'}[t.id];
@@ -245,6 +288,16 @@ app.addEventListener('submit', async e => {
         address: form.address, landmark: form.landmark, pin: form.pin || null, src: SRC});
       localStorage.setItem(LAST, r.order_id); basket = []; order = null; busy = false; location.hash = '#track';
     } catch (x) { busy = false; err = x.message; render(); }
+  } else if (e.target.id === 'qf') {
+    const lines = Object.entries(quote).map(([id, q]) => ({s: stock.find(x => x.id === id), q})).filter(l => l.s && l.q > 0);
+    const sum = lines.reduce((a, l) => a + l.s.price * l.q, 0), track = route() === 'track' && order;
+    const note = (lines.map(l => `${l.q} x ${l.s.name} @ ${l.s.price}`).join('; ') + ` | Total Rs ${sum}` + (qform.note.trim() ? ' | ' + qform.note.trim() : '')).slice(0, 800);
+    busy = true; redraw();
+    try { await api('enquiry', {item: 'Stationery order', qty: String(lines.reduce((a, l) => a + l.q, 0)) + ' pcs', note, source: track ? 'Stationery after Amora order ' + order.order_no : 'Stationery, main page',
+        ...(track ? {order_id: order.id, perk_code: sum >= PERK.above ? 'ZH' + order.order_no.replace(/\D/g, '') : null} : {name: qform.name.trim(), phone: qform.phone})});
+      quote = {}; qform.note = ''; qsent = true; toast('Sent. ZenHub will call you to confirm your stationery.'); }
+    catch (x) { toast(x.message); }
+    busy = false; redraw();
   } else if (e.target.id === 'eqf') {
     const it = ZH_ITEMS.find(i => i.id === enq); busy = true; render();
     try { await api('enquiry', {item: it.name, name: enqForm.name.trim(), phone: enqForm.phone, qty: enqForm.qty, needed_by: enqForm.by || null, note: enqForm.note, source: 'Main page'});
