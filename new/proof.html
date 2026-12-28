@@ -23,7 +23,7 @@
 {
 const id = new URLSearchParams(location.search).get('id');
 let d = null, comment = '', busy = false;
-const STATUS = {new: 'ZenHub is preparing your proof', proof_sent: 'Your proof is ready. Please check it', changes: 'ZenHub is making your changes', approved: 'Approved. We are ordering and printing', ordered: 'Ordered and being printed', delivered: 'Delivered', cancelled: 'Cancelled'};
+const STATUS = {new: 'ZenHub is preparing your proof', proof_sent: 'Your proof is ready. Please check it', changes: 'ZenHub is making your changes', approved: 'Approved. Please pay the 50% advance', advance_paid: 'Advance received. We are ordering and printing', ordered: 'Ordered and being printed', delivered: 'Delivered', cancelled: 'Cancelled'};
 async function load(){
   try { d = await api('proof?id=' + encodeURIComponent(id || ''), null, 'GET'); } catch (x) { d = {error: x.message}; }
   render();
@@ -38,11 +38,12 @@ function render(){
     ${d.proof_url ? `<figure class="card" style="margin:0"><img src="${esc(d.proof_url)}" alt="Final proof from ZenHub"><figcaption><b>Final proof from ZenHub</b><br><span class="note">This is what we will print.</span></figcaption></figure>` : ''}
     ${d.mockup_url ? `<figure class="card" style="margin:0"><img src="${esc(d.mockup_url)}" alt="Your mockup"><figcaption><b>Your mockup</b><br><span class="note">The sample you made when you sent the request.</span></figcaption></figure>` : ''}
   </div>
-  ${d.price ? `<div class="card" style="margin-top:16px;max-width:720px"><div class="sum"><span class="big">Total price (incl. GST)</span><span class="big price">${rs(d.price)}</span><span>Per piece</span><span>${rs(d.price / d.qty)}</span></div><p class="note">Pay on delivery. Made to order: we buy and print the items only after you approve.</p></div>` : ''}
+  ${d.price ? `<div class="card" style="margin-top:16px;max-width:720px"><div class="sum"><span class="big">Total price (incl. GST)</span><span class="big price">${rs(d.price)}</span><span>Per piece</span><span>${rs(d.price / d.qty)}</span><span>50% advance, after you approve</span><span>${rs(Math.ceil(d.price / 2))}</span><span>50% on delivery</span><span>${rs(d.price - Math.ceil(d.price / 2))}</span></div><p class="note">Made to order: we buy and print the items only after you approve and the advance is received.</p></div>` : ''}
   ${waiting ? `<div class="card" style="margin-top:16px;max-width:720px"><h2 style="margin-top:0">Check everything: spelling, logo, colours, size and quantity.</h2>
     <label>Comments or changes (needed if you ask for changes)<textarea id="cm" rows="3">${esc(comment)}</textarea></label>
     <div class="tools"><button class="pri" data-act="approve" ${busy ? 'disabled' : ''}>Approve and print</button><button data-act="changes" ${busy ? 'disabled' : ''}>Ask for changes</button></div>
     <p class="note">Once you approve, the design can't be changed.</p></div>`
+  : d.status === 'approved' ? `<div class="banner" style="margin-top:16px"><b>Thank you for approving.</b> Please pay the 50% advance${d.price ? ' of ' + rs(Math.ceil(d.price / 2)) : ''}. ZenHub will call you with the payment details. Printing starts once the advance is received.</div>`
   : d.status === 'changes' ? `<p class="note" style="margin-top:16px">Your changes: ${esc(d.customer_comment || '')}. ZenHub will send a new proof here.</p>`
   : d.status === 'new' ? `<p class="note" style="margin-top:16px">We'll prepare your final proof and price, usually within a working day. Come back to this page to approve it.</p>` : ''}`;
 }
@@ -50,7 +51,7 @@ document.addEventListener('input', e => { if (e.target.id === 'cm') comment = e.
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act;
   if (act === 'changes' && !comment.trim()) { toast('Tell us what to change'); return; }
-  if (act === 'approve' && !confirm('Approve this design for printing?')) return;
+  if (act === 'approve' && !confirm(`Approve this design for printing?${d.price ? ` You'll pay a 50% advance of ${rs(Math.ceil(d.price / 2))} to start, and the rest on delivery.` : ''}`)) return;
   busy = true; render();
   try { await api('proof', {id, action: act, comment}); toast(act === 'approve' ? 'Approved. Thank you!' : 'Sent. ZenHub will update your proof.'); comment = ''; }
   catch (x) { toast(x.message); }

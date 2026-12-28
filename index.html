@@ -115,12 +115,12 @@ function viewPrint(){
   const fromOrder = pr.order && order && order.id === pr.order, q = Number(pr.qty);
   const ok = !busy && pr.logo && q >= PRINT_MOQ && (fromOrder || (pr.name.trim().length > 1 && /^[6-9]\d{9}$/.test(pr.phone))) && (!pr.by || pr.by >= minBy);
   return `<p style="margin:0 0 8px"><a href="#home">← ZenHub</a></p><h1>Custom printing</h1>
-  <p class="sub">T-shirts, bags, mugs, bottles, files, diaries, ID cards and corporate gift boxes with your logo or event design. Minimum ${PRINT_MOQ} pieces. Made to order: we buy and print only after you approve the final proof.</p>
+  <p class="sub">T-shirts, bags, mugs, bottles, files, diaries, ID cards and corporate gift boxes with your logo or event design. Minimum ${PRINT_MOQ} pieces. Made to order: we buy and print only after you approve the final proof. Payment: 50% advance after you approve, 50% on delivery.</p>
   ${pr.sent ? `<div class="banner"><b>Request sent.</b> ZenHub will prepare a final proof and price. Check and approve it here: <a href="proof.html?id=${pr.sent}">your approval page</a>. Keep this link.</div>` : ''}
   <div class="grid2"><section>
     <div class="chips" role="group" aria-label="Product">${PRINT.map(p => `<button data-pprod="${p.id}" aria-pressed="${p.id === pr.prod}">${esc(p.name)}</button>`).join('')}</div>
     <div class="card"><canvas id="mk" width="600" height="600" style="width:100%;max-width:520px;aspect-ratio:1;touch-action:none;border-radius:12px;display:block;margin:0 auto;cursor:move" aria-label="Mockup preview"></canvas>
-      <p class="note">${esc(P.method)} · ready in about ${P.days} days after you approve. Drag your logo to move it.</p>
+      <p class="note">${esc(P.method)} · ready in about ${P.days} days after the advance is paid. Drag your logo to move it.</p>
       <div class="row" style="gap:8px;flex-wrap:wrap"><span class="note">Colour</span>${P.colours.map(c => `<button type="button" data-pcol="${c}" aria-label="Colour ${c}" aria-pressed="${c === pr.colour}" style="width:34px;min-height:34px;padding:0;border-radius:50%;background:${c};outline:${c === pr.colour ? '3px solid var(--green)' : 'none'};outline-offset:2px"></button>`).join('')}</div>
       <label>Logo size<input type="range" id="p_scale" min="20" max="100" value="${pr.scale}"></label></div>
   </section>
@@ -132,7 +132,7 @@ function viewPrint(){
     ${pr.qty && q < PRINT_MOQ ? `<p class="err">Custom printing starts at ${PRINT_MOQ} pieces.</p>` : ''}${pr.by && pr.by < minBy ? `<p class="err">The earliest date is ${dd(minBy)}.</p>` : ''}
     ${fromOrder ? `<p class="note">We'll use the name and number from order ${esc(order.order_no)}.</p>` : `<div class="set"><label>Your name<input id="p_name" autocomplete="name" value="${esc(pr.name)}"></label><label>Mobile number<input id="p_phone" inputmode="numeric" autocomplete="tel" value="${esc(pr.phone)}"></label></div>`}
     <label>Details (sizes, colours, print on both sides, event or company name)<textarea id="p_note" rows="3">${esc(pr.note)}</textarea></label>
-    <ol class="note" style="padding-left:18px;margin:8px 0"><li>Send this request with your design.</li><li>ZenHub sends a final proof and price to your approval page.</li><li>You approve it, or ask for changes.</li><li>We order the items, print and deliver. You pay on delivery.</li></ol>
+    <ol class="note" style="padding-left:18px;margin:8px 0"><li>Send this request with your design.</li><li>ZenHub sends a final proof and price to your approval page.</li><li>You approve it, or ask for changes.</li><li>Pay 50% advance to start. We order the items, print and deliver.</li><li>Pay the remaining 50% on delivery.</li></ol>
     <button class="pri" style="width:100%" ${ok ? '' : 'disabled'}>${busy ? 'Sending…' : 'Send for proof'}</button>
   </form></aside></div>`;
 }

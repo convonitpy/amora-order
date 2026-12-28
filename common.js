@@ -30,7 +30,7 @@ async function api(route, body, method = 'POST', token) {
    Everything is made to order: ZenHub buys from its suppliers only after the customer confirms. */
 const ZH_ITEMS = [
   {id:'files', name:'Files and folders', what:'Custom printed files, folders and certificate holders for departments, events and offices.', days:7, min:'50 pieces', cta:'Ask for a quote'},
-  {id:'gifts', name:'Custom printing: T-shirts, bags, mugs, gifts', what:'Your logo or event design on T-shirts, bags, mugs, bottles, files, diaries and more. Upload your design, see a mockup, and approve the final proof before we print.', days:7, min:'50 pieces', cta:'Design and see a mockup', go:'#print'},
+  {id:'gifts', name:'Custom printing: T-shirts, bags, mugs, gifts', what:'Your logo or event design on T-shirts, bags, mugs, bottles, files, diaries and more. Upload your design, see a mockup, and approve the final proof before we print. 50% advance, 50% on delivery.', days:7, min:'50 pieces', cta:'Design and see a mockup', go:'#print'},
   {id:'corporate', name:'Branded corporate gifts', what:'Welcome kits, event kits and gift boxes with your company or department branding. Mockup and proof before printing.', days:10, min:'50 pieces', cta:'Design and see a mockup', go:'#print'},
   {id:'laptop', name:'Laptops for students and offices', what:'Tell us the work and budget. We suggest the right model and get it at a good price.', days:5, min:'', cta:'Ask for a quote'},
   {id:'stationery', name:'Wholesale stationery (bulk)', what:'Pens, notebooks, paper and office supplies at bulk rates for departments and hostels.', days:3, min:'₹5,000 order', cta:'Ask for a quote'},
