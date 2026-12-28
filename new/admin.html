@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en" data-brand="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ZenHub admin</title>
+<link rel="icon" href="zenhub-logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>.err{color:var(--red);font-size:14px}.login{max-width:420px;margin:24px auto}.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}.tabs button[aria-pressed=true]{background:var(--green);color:#04120c;border-color:var(--green)}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px}</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <span class="brand" style="display:flex;gap:12px;align-items:center"><img src="zenhub-logo.webp" alt="ZenHub" width="160" height="37" style="height:37px;width:auto;display:block"><span><small style="margin-top:0">Admin</small></span></span>
+  <nav id="nav"></nav>
+</div></header>
+<main class="wrap" id="app"><p>Loading…</p></main>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script src="common.js"></script>
+<script>
+{
+const sb = supabase.createClient(SB, ANON);
+let lastId = '', me = null, ok = false, tab = 'orders', err = '', D = {};
+
+async function boot(){ const {data: {session}} = await sb.auth.getSession(); me = session?.user || null; if (me) await check(); render(); }
+async function check(){ const {data} = await sb.rpc('is_admin'); ok = !!data; if (ok) await load(); }
+async function load(){
+  const q = await Promise.all([
+    sb.from('orders').select('id,order_no,order_type,status,location,fulfilment,delivery_spot,delivery_slot,items_total,delivery_charge,created_at,customers(name,phone),order_items(name,qty)').order('created_at', {ascending: false}).limit(100),
+    sb.from('enquiries').select('*').order('created_at', {ascending: false}).limit(200),
+    sb.from('my_shop').select('*'),
+    sb.from('shops').select('*').order('created_at'),
+    sb.from('shop_staff').select('*').order('created_at'),
+    sb.from('settings').select('*').maybeSingle(),
+    sb.from('customers').select('name,phone,offers_opt_in,share_contact,created_at').order('created_at', {ascending: false}).limit(500),
+    sb.from('invoices').select('*').order('created_at', {ascending: false}).limit(50)]);
+  [D.orders, D.enq, D.state, D.shops, D.staff, D.settings, D.customers, D.invoices] = q.map(r => r.data || []);
+}
+const shopName = id => (D.shops.find(s => s.id === id) || {}).name || '';
+const ms = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); };
+
+function viewLogin(){
+  return `<form id="lf" class="card login"><h1 style="font-size:32px">ZenHub admin</h1>
+    <label>Email<input id="l_id" value="${esc(lastId)}" type="email" autocomplete="username" required></label>
+    <label>Password<input id="l_pw" type="password" autocomplete="current-password" required></label>
+    <button class="pri" style="width:100%">Log in</button>${err ? `<p class="err">${esc(err)}</p>` : ''}</form>`;
+}
+function tOrders(){
+  const m = D.orders.filter(o => new Date(o.created_at) >= ms());
+  return `<div class="kpis"><div><b>${m.filter(o => o.location !== 'outside').length} / ${m.filter(o => o.location === 'outside').length}</b><span>Orders this month: campus / outside</span></div>
+    <div><b>${D.customers.length}</b><span>Customers (${D.customers.filter(c => c.offers_opt_in).length} want offers)</span></div>
+    <div><b>${D.enq.filter(e => e.status === 'new').length}</b><span>New ZenHub enquiries</span></div></div>
+  <div class="card"><table class="stack"><thead><tr><th>Order</th><th>When</th><th>Customer</th><th>Where</th><th>Food</th><th>Total</th><th>Status</th></tr></thead><tbody>
+  ${D.orders.map(o => `<tr><td>${esc(o.order_no)}<br><span class="note">${esc(TYPE[o.order_type])}</span></td><td>${dt(o.created_at)}</td><td>${esc(o.customers?.name)}<br>${esc(o.customers?.phone)}</td><td>${esc(o.location === 'outside' ? (o.fulfilment === 'pickup' ? 'Outside, pickup' : 'Outside, delivery') : 'Campus')}<br><span class="note">${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</span></td><td>${o.order_items.map(i => `${i.qty} × ${esc(i.name)}`).join('<br>')}</td><td>${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</td><td>${esc(LABEL[o.status] || o.status)}</td></tr>`).join('') || '<tr><td colspan="7">No orders yet.</td></tr>'}
+  </tbody></table></div>`;
+}
+function tEnq(){
+  return `<div class="card"><table class="stack"><thead><tr><th>When</th><th>Product</th><th>Customer</th><th>From</th><th>Qty / by</th><th>Details</th><th>Status</th></tr></thead><tbody>
+  ${D.enq.map(e => `<tr><td>${dt(e.created_at)}</td><td>${esc(e.item)}</td><td>${esc(e.name)}<br><a href="tel:${esc(e.phone)}">${esc(e.phone)}</a></td><td>${esc(e.source || '')}${e.perk_code ? `<br><span class="note">Perk ${esc(e.perk_code)}: ${rs(PERK.off)} off</span>` : ''}</td><td>${esc(e.qty || '–')}<br>${e.needed_by ? dd(e.needed_by) : ''}</td><td>${esc(e.note || '')}</td>
+    <td><select data-enqst="${e.id}">${['new', 'called', 'won', 'lost'].map(s => `<option ${s === e.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`).join('') || '<tr><td colspan="7">No enquiries yet.</td></tr>'}
+  </tbody></table></div>`;
+}
+function tShop(){
+  return D.state.map(s => { const sh = D.shops.find(x => x.id === s.id) || {};
+    return `<div class="card" style="margin-bottom:16px"><h2>${esc(s.name)}</h2>
+    <div class="kpis"><div><b>${esc(s.plan)}</b><span>Plan${s.in_trial ? ' (trial to ' + dd(new Date(s.trial_ends_at) - 1) + ')' : ''}</span></div><div><b>${Number(s.credit_balance)}</b><span>Credits</span></div><div><b>${s.used_this_month}</b><span>Orders counted this month</span></div><div><b>${s.on_hold ? 'On hold' : 'Active'}</b><span>Status</span></div></div>
+    <form data-credits="${s.id}" class="set"><label>Add credits after payment<input name="n" type="number" min="1" required placeholder="e.g. 1500"></label><label>Payment reference<input name="ref" required placeholder="UPI ref / bank ref"></label><button class="dk">Add credits + GST invoice</button></form>
+    <label style="margin-top:12px">Change plan<select data-plan="${s.id}">${['free', 'growth', 'pro'].map(p => `<option ${p === s.plan ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+    <h3>Delivery settings</h3>
+    <form data-deliv="${s.id}">
+      <label>Campus delivery spots (one per line)<textarea name="spots" rows="4">${esc((sh.delivery_spots || []).join('\n'))}</textarea></label>
+      <div class="set"><label>Free delivery above ₹<input name="free" type="number" min="0" value="${esc(sh.free_delivery_above ?? '')}"></label><label>Minimum order outside ₹<input name="min" type="number" min="0" value="${esc(sh.min_order_outside ?? 0)}"></label></div>
+      <label>Pickup address (blank = shop confirms on accept)<input name="pick" value="${esc(sh.pickup_address || '')}"></label>
+      <label>Home delivery areas, one per line: PIN, area, charge (blank = pickup only)<textarea name="areas" rows="4">${esc((sh.delivery_areas || []).map(a => `${a.pin}, ${a.name}, ${a.charge}`).join('\n'))}</textarea></label>
+      <button class="dk">Save delivery settings</button></form>
+    </div>`; }).join('') + `<div class="card"><h2>Credit invoices</h2><table class="stack"><thead><tr><th>Invoice</th><th>Shop</th><th>Credits</th><th>Total with GST</th><th>Ref</th><th>Date</th></tr></thead><tbody>${D.invoices.map(i => `<tr><td>${esc(i.invoice_no)}</td><td>${esc(shopName(i.shop_id))}</td><td>${Number(i.credits)}</td><td>${rs(i.total)}</td><td>${esc(i.payment_ref || '')}</td><td>${dt(i.created_at)}</td></tr>`).join('') || '<tr><td colspan="6">None yet.</td></tr>'}</tbody></table></div>`;
+}
+function tLogins(){
+  return `<div class="card"><h2>Shop logins (controlled by ZenHub)</h2>
+    <p class="note">You create the user ID and a temporary password and give them to the shop privately. The shop must change it at first login. Passwords are never shown here.</p>
+    <table class="stack"><thead><tr><th>User ID</th><th>Name</th><th>Shop</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>
+    ${D.staff.map(l => `<tr><td>${esc(l.login_id || '(old login)')}</td><td>${esc(l.display_name || '')}</td><td>${esc(shopName(l.shop_id))}</td><td>${esc(l.role)}</td><td>${l.active ? '<span class="pill ok">Active</span>' : '<span class="pill bad">Switched off</span>'}</td>
+      <td><button data-lreset="${l.user_id}" style="min-height:32px;padding:2px 10px">Reset password</button> <button data-ltoggle="${l.user_id}" data-on="${l.active ? 0 : 1}" style="min-height:32px;padding:2px 10px">${l.active ? 'Switch off' : 'Switch on'}</button></td></tr>`).join('') || '<tr><td colspan="6">No logins yet.</td></tr>'}
+    </tbody></table>
+    <form id="lgf" style="margin-top:12px"><div class="set"><label>Shop<select id="lg_shop">${D.shops.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label><label>Role<select id="lg_role"><option value="owner">Owner</option><option value="staff">Staff</option></select></label></div>
+      <div class="set"><label>User ID<input id="lg_id" required pattern="[a-z0-9.]{3,30}" placeholder="amora.owner"></label><label>Name<input id="lg_name" required placeholder="Amora owner"></label></div>
+      <label>Temporary password (8+ characters, share it privately)<input id="lg_pw" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="dk">Create login</button></form>
+    <p class="note">The shop logs in at <b>${esc(location.origin + location.pathname.replace(/admin\.html$/, 'shop.html'))}</b></p></div>`;
+}
+function tCustomers(){
+  return `<div class="card"><p class="note">Only message customers who ticked "send me offers". ${D.customers.filter(c => c.offers_opt_in).length} have.</p><table class="stack"><thead><tr><th>Name</th><th>Mobile</th><th>Wants offers</th><th>Shares number with shop</th><th>Since</th></tr></thead><tbody>
+  ${D.customers.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${c.offers_opt_in ? 'Yes' : 'No'}</td><td>${c.share_contact ? 'Yes' : 'No'}</td><td>${dd(c.created_at)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function tSettings(){
+  const s = D.settings || {}, n = (k, l) => `<label>${l}<input name="${k}" type="number" step="any" min="0" value="${esc(s[k])}"></label>`;
+  return `<form id="sf" class="card"><h2>Plan settings</h2><div class="set">${n('growth_price', 'Growth ₹ / month')}${n('pro_price', 'Pro ₹ / month')}${n('gst_pct', 'GST %')}${n('free_monthly_orders', 'Free plan orders / month')}${n('warn_at', 'Warn shop at order no.')}${n('accept_timeout_min', 'Shop must reply within (min)')}${n('locked_timeout_min', 'Locked bulk order waits (min)')}${n('low_balance_days', 'Low-credit warning (days before)')}</div><button class="dk">Save settings</button></form>`;
+}
+const TABS = {orders: ['Orders', tOrders], enq: ['ZenHub enquiries', tEnq], shop: ['Shops, plans, credits', tShop], logins: ['Logins', tLogins], customers: ['Customers', tCustomers], settings: ['Settings', tSettings]};
+function render(){
+  $('nav').innerHTML = me ? '<a href="#" data-logout="1">Log out</a>' : '';
+  if (!me) { $('app').innerHTML = viewLogin(); return; }
+  if (!ok) { $('app').innerHTML = `<div class="card login"><p class="err">This login is not a ZenHub admin.</p><button data-logout="1">Log out</button></div>`; return; }
+  $('app').innerHTML = `<h1>ZenHub admin</h1><div class="tabs">${Object.entries(TABS).map(([k, [l]]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}<button data-reload="1">Refresh</button></div>${TABS[tab][1]()}`;
+}
+const done = async (error, msg) => { toast(error ? (error.message || 'Failed') : msg); await load(); render(); };
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-logout],[data-tab],[data-reload],[data-lreset],[data-ltoggle]'); if (!b) return; const d = b.dataset;
+  if (d.logout) { e.preventDefault(); await sb.auth.signOut(); me = null; ok = false; render(); }
+  if (d.tab) { tab = d.tab; render(); }
+  if (d.reload) { await load(); render(); toast('Refreshed'); }
+  const token = (await sb.auth.getSession()).data.session?.access_token;
+  if (d.lreset) { const pw = prompt('New temporary password for this login (8+ characters). Share it privately:'); if (!pw) return;
+    try { await api('logins', {action: 'reset', user_id: d.lreset, password: pw}, 'POST', token); done(null, 'Password reset. The shop must change it at next login.'); } catch (x) { toast(x.message); } }
+  if (d.ltoggle) { try { await api('logins', {action: 'toggle', user_id: d.ltoggle, active: d.on === '1'}, 'POST', token); done(null, d.on === '1' ? 'Login switched on' : 'Login switched off'); } catch (x) { toast(x.message); } }
+});
+document.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.enqst) { const {error} = await sb.from('enquiries').update({status: t.value}).eq('id', t.dataset.enqst); done(error, 'Saved'); }
+  if (t.dataset.plan) { if (!confirm(`Change plan to ${t.value}?`)) { render(); return; } const {error} = await sb.rpc('change_plan', {p_shop: t.dataset.plan, p_plan: t.value}); done(error, 'Plan changed'); }
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target, v = k => f.elements[k]?.value?.trim(); err = '';
+  if (f.id === 'lf') { const {data, error} = await sb.auth.signInWithPassword({email: (lastId = $('l_id').value.trim()), password: $('l_pw').value});
+    if (error) { err = 'Wrong email or password.'; render(); return; } me = data.user; await check(); render(); return; }
+  if (f.dataset.credits) { const {error} = await sb.rpc('add_credits', {p_shop: f.dataset.credits, p_credits: Number(v('n')), p_ref: v('ref')}); return done(error, 'Credits added and invoice created'); }
+  if (f.dataset.deliv) {
+    const areas = v('areas').split('\n').map(l => l.split(',').map(x => x.trim())).filter(x => /^[1-9]\d{5}$/.test(x[0]) && x[1]).map(([pin, name, c]) => ({pin, name, charge: Math.max(0, Number(c) || 0)}));
+    const {error} = await sb.from('shops').update({delivery_spots: v('spots').split('\n').map(x => x.trim()).filter(Boolean), free_delivery_above: v('free') === '' ? null : Number(v('free')), min_order_outside: Number(v('min')) || 0, pickup_address: v('pick') || null, delivery_areas: areas}).eq('id', f.dataset.deliv);
+    return done(error, 'Delivery settings saved'); }
+  if (f.id === 'sf') { const u = {}; for (const el of f.elements) if (el.name) u[el.name] = Number(el.value); const {error} = await sb.from('settings').update(u).eq('id', 1); return done(error, 'Settings saved'); }
+  if (f.id === 'lgf') { const token = (await sb.auth.getSession()).data.session?.access_token;
+    try { await api('logins', {action: 'create', shop_id: $('lg_shop').value, role: $('lg_role').value, login_id: $('lg_id').value.trim().toLowerCase(), name: $('lg_name').value.trim(), password: $('lg_pw').value}, 'POST', token); done(null, 'Login created. Give the user ID and temporary password to the shop privately.'); }
+    catch (x) { toast(x.message); } }
+});
+boot();
+}
+</script>
+</body>
+</html>

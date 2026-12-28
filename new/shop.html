@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Amora orders | ZenHub</title>
+<link rel="icon" href="zenhub-logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>.err{color:var(--red);font-size:14px}.login{max-width:420px;margin:24px auto}</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <span class="brand" style="display:flex;gap:12px;align-items:center"><img src="zenhub-logo.webp" alt="ZenHub" width="160" height="37" style="height:37px;width:auto;display:block"><span><small style="margin-top:0">Shop dashboard</small></span></span>
+  <nav id="nav"></nav>
+</div></header>
+<main class="wrap" id="app"><p>Loading…</p></main>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script src="common.js"></script>
+<script>
+{
+const sb = supabase.createClient(SB, ANON);
+const PRICE = {growth: 1500, pro: 2500}, PLAN = {free: 'Free', growth: 'Growth', pro: 'Pro'};
+let lastId = '', me = null, st = null, orders = [], contacts = [], ledger = [], err = '', poll = 0, seen = new Set(), first = true;
+
+async function boot(){
+  const {data: {session}} = await sb.auth.getSession();
+  me = session?.user || null;
+  if (me) await loadAll(); render();
+}
+async function loadAll(){
+  const [s, o, c, l] = await Promise.all([
+    sb.from('my_shop').select('*').limit(1).maybeSingle(),
+    sb.from('shop_orders').select('*').order('created_at', {ascending: false}).limit(80),
+    sb.from('shop_contacts').select('*'),
+    sb.from('credit_ledger').select('*').order('created_at', {ascending: false}).limit(20)]);
+  if (s.error || !s.data) { err = 'This login is not linked to a shop. Please contact ZenHub.'; st = null; return; }
+  st = s.data; orders = o.data || []; contacts = c.data || []; ledger = l.data || [];
+  const fresh = orders.filter(x => x.status === 'sent_to_shop' && !seen.has(x.id));
+  if (!first && fresh.length) { toast(`${fresh.length} new order${fresh.length > 1 ? 's' : ''}!`); try { navigator.vibrate?.(300); new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=').play().catch(() => {}); } catch {} }
+  orders.forEach(x => seen.add(x.id)); first = false;
+}
+
+function viewLogin(){
+  return `<form id="lf" class="card login"><h1 style="font-size:32px">Shop login</h1>
+    <p class="note">Use the user ID and password from ZenHub.</p>
+    <label>User ID<input id="l_id" value="${esc(lastId)}" autocomplete="username" autocapitalize="none" required></label>
+    <label>Password<input id="l_pw" type="password" autocomplete="current-password" required></label>
+    <button class="pri" style="width:100%">Log in</button>${err ? `<p class="err">${esc(err)}</p>` : ''}
+    <p class="note">Forgot your password? Ask ZenHub to reset it.</p></form>`;
+}
+function viewChange(){
+  return `<form id="cf" class="card login"><h1 style="font-size:32px">Set your password</h1>
+    <p class="note">Please choose your own password. ZenHub won't see it.</p>
+    <label>New password (8+ characters)<input id="c_pw" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>Type it again<input id="c_pw2" type="password" autocomplete="new-password" minlength="8" required></label>
+    <button class="pri" style="width:100%">Save password</button>${err ? `<p class="err">${esc(err)}</p>` : ''}</form>`;
+}
+function banner(){
+  if (st.on_hold) return `<div class="banner hold"><b>Your account is on hold.</b> ${st.hold_reason === 'free_limit' ? `You've used all ${st.monthly_limit} free orders this month. New orders are paused until you choose Growth or Pro.` : 'New orders are paused. Please contact ZenHub.'} Orders you already accepted can still be finished.</div>`;
+  if (st.low_balance) return `<div class="banner warn"><b>Low credits.</b> ${PRICE[st.plan] || 0} credits are needed on ${dd(st.renews_on)} and you have ${Number(st.credit_balance)}. Buy credits from ZenHub before then, or you'll move to the Free plan.</div>`;
+  if (st.in_trial) return `<div class="banner"><b>Free Growth trial until ${dd(new Date(st.trial_ends_at) - 1)}.</b> Unlimited orders. No charge for the trial.</div>`;
+  if (st.effective_plan === 'free') return `<div class="banner ${st.warn ? 'warn' : ''}"><b>Free plan: ${st.used_this_month} of ${st.monthly_limit} orders used this month.</b>${st.warn ? ' Almost at the limit.' : ''}</div>`;
+  return `<div class="banner"><b>${PLAN[st.effective_plan]} plan active.</b> Next ${PRICE[st.plan]} credits on ${dd(st.renews_on)}. Balance: <b>${Number(st.credit_balance)} credits</b>.</div>`;
+}
+function card(o){
+  const left = Math.round((new Date(o.accept_deadline) - Date.now()) / 60000);
+  const btn = (to, txt, cls = '') => `<button class="${cls}" data-move="${o.id}" data-to="${to}">${txt}</button>`;
+  if (o.locked) return `<article class="card ord banner warn"><header><b>${esc(o.order_no)}</b><span class="pill">Locked</span></header>
+    <div><b>You've received a bulk order.</b> Upgrade to Growth to see the details and accept it.</div>
+    <ul>${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} ${esc(i.variant)}</li>`).join('')}</ul>
+    <div class="note">For ${esc(o.delivery_slot)} · received ${dt(o.created_at)}</div>
+    <div class="acts"><button class="pri" data-plan="growth">Upgrade to Growth, ${rs(PRICE.growth)} + GST a month</button></div></article>`;
+  const where = o.location === 'outside' ? (o.fulfilment === 'pickup' ? 'Outside · pickup' : 'Outside · home delivery') : 'Campus';
+  return `<article class="card ord">
+    <header><b>${esc(o.order_no)}</b><span class="pill ${o.status === 'delivered' ? 'ok' : ['rejected','expired','cancelled_by_customer','cancelled_by_shop'].includes(o.status) ? 'bad' : ''}">${esc(LABEL[o.status] || o.status)}</span></header>
+    <div><span class="pill">${where}</span> <b>${esc(TYPE[o.order_type] || '')}</b> · ${esc(o.first_name)} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</div>
+    ${o.fulfilment === 'home_delivery' ? (o.address ? `<div class="note">Deliver to: ${esc(o.address)}${o.landmark ? ', ' + esc(o.landmark) : ''}, ${esc(o.pin)}</div>` : o.status === 'sent_to_shop' ? '<div class="note">Full address shows after you accept.</div>' : '') : ''}
+    <ul>${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} ${esc(i.variant)}</li>`).join('')}</ul>
+    ${o.note ? `<div class="note">Note: ${esc(o.note)}</div>` : ''}
+    <div>${o.fulfilment === 'pickup' ? 'Collect at pickup' : 'Collect on delivery'}: <b class="price">${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</b></div>
+    ${o.status === 'sent_to_shop' ? `<div class="note">${st.on_hold ? 'Account on hold: choose a plan to accept' : `Reply within ${left > 180 ? Math.ceil(left / 60) + ' hours' : Math.max(0, left) + ' min'} or it closes`}</div>` : ''}
+    <div class="acts">${o.status === 'sent_to_shop' ? btn('accepted', 'Accept', 'dk') + btn('rejected', 'Reject', 'bad') : o.status === 'accepted' ? btn('ready', 'Mark ready', 'dk') + btn('cancelled_by_shop', 'Cancel', 'bad') : o.status === 'ready' ? btn('delivered', o.fulfilment === 'pickup' ? 'Picked up' : 'Delivered', 'dk') : ''}</div>
+  </article>`;
+}
+function viewDash(){
+  if (!st) return `<div class="card login"><p class="err">${esc(err || 'Loading…')}</p><button data-logout="1">Log out</button></div>`;
+  const col = (t, list) => `<section class="col"><h2>${t}<span class="pill">${list.length}</span></h2>${list.map(card).join('') || '<p class="empty">Nothing here.</p>'}</section>`;
+  return `<h1>${esc(st.name)}</h1>
+  <p class="sub">New orders appear here by themselves. Customer phone numbers stay with ZenHub${st.contacts ? ', except for customers who agreed to share them (below)' : ''}.</p>
+  ${banner()}
+  <div class="cols">
+    ${col('New', orders.filter(o => o.status === 'sent_to_shop'))}
+    ${col('In progress', orders.filter(o => ['accepted', 'ready'].includes(o.status)))}
+    ${col('Done', orders.filter(o => !['sent_to_shop', 'accepted', 'ready'].includes(o.status)).slice(0, 15))}
+  </div>
+  <h2 style="margin-top:24px">Customer contacts</h2>
+  ${st.contacts ? `<div class="card">${contacts.length ? `<table class="stack"><thead><tr><th>Name</th><th>Mobile</th><th>Orders</th><th>Last order</th></tr></thead><tbody>${contacts.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${c.orders}</td><td>${dt(c.last_order)}</td></tr>`).join('')}</tbody></table>` : '<p class="note">No customer has agreed to share their number yet.</p>'}</div>`
+   : `<div class="card lock"><b>Customer contacts are on the Pro plan.</b><p class="note">Customers who tick "Amora may have my number" are listed here on Pro.</p></div>`}
+  <h2 style="margin-top:24px">Plan and credits</h2>
+  <div class="card">
+    <div class="kpis" style="margin-bottom:12px"><div><b>${PLAN[st.plan]}</b><span>Your plan${st.in_trial ? ' (trial)' : ''}</span></div><div><b>${Number(st.credit_balance)}</b><span>Credit balance (1 credit = ₹1)</span></div>
+    <div><b>${st.plan === 'free' ? '–' : PRICE[st.plan]}</b><span>${st.plan === 'free' ? 'Free plan, nothing taken' : 'Credits taken on ' + dd(st.renews_on)}</span></div></div>
+    <div class="tools">${['free', 'growth', 'pro'].filter(p => p !== st.plan).map(p => `<button data-plan="${p}">${p === 'free' ? 'Switch to Free' : `Choose ${PLAN[p]}, ${rs(PRICE[p])} + GST / month`}</button>`).join('')}</div>
+    <p class="note">To buy credits, pay ZenHub Enterprises by UPI or bank transfer. ZenHub adds them and sends a GST invoice. Credits don't expire.</p>
+    ${ledger.length ? `<table class="stack"><thead><tr><th>Date</th><th>What</th><th>Credits</th><th>Balance</th></tr></thead><tbody>${ledger.map(l => `<tr><td>${dt(l.created_at)}</td><td>${esc(l.note || l.kind)}</td><td>${Number(l.credits) > 0 ? '+' : ''}${Number(l.credits)}</td><td>${Number(l.balance_after ?? '')}</td></tr>`).join('')}</tbody></table>` : ''}
+  </div>`;
+}
+function render(){
+  $('nav').innerHTML = me ? `<a href="#" data-logout="1">Log out</a>` : '';
+  const mustChange = me?.user_metadata?.must_change;
+  $('app').innerHTML = !me ? viewLogin() : mustChange ? viewChange() : viewDash();
+  clearTimeout(poll); if (me && !mustChange && st) poll = setTimeout(async () => { await loadAll(); render(); }, 20000);
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-logout],[data-move],[data-plan]'); if (!b) return; const d = b.dataset;
+  if (d.logout) { e.preventDefault(); await sb.auth.signOut(); me = null; st = null; render(); return; }
+  if (d.move) { b.disabled = true; const {error} = await sb.rpc('staff_update_order', {p_order: d.move, p_to: d.to});
+    if (error) toast(/upgrade|hold/.test(error.message) ? 'Choose Growth or Pro to accept this order' : "Couldn't update the order"); else toast(LABEL[d.to] || 'Updated');
+    await loadAll(); render(); }
+  if (d.plan) { if (!confirm(`Change your plan to ${PLAN[d.plan]}?`)) return; const {error} = await sb.rpc('change_plan', {p_shop: st.id, p_plan: d.plan});
+    toast(error ? (error.message.includes('credit') ? 'Not enough credits. Please buy credits from ZenHub.' : "Couldn't change the plan") : `You're now on ${PLAN[d.plan]}`); await loadAll(); render(); }
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault(); err = '';
+  if (e.target.id === 'lf') {
+    const id = (lastId = $('l_id').value.trim()).toLowerCase();
+    const {data, error} = await sb.auth.signInWithPassword({email: id.includes('@') ? id : `${id}@${LOGIN_DOMAIN}`, password: $('l_pw').value});
+    if (error) { err = /banned/i.test(error.message) ? 'This login is switched off. Please contact ZenHub.' : 'Wrong user ID or password.'; render(); return; }
+    me = data.user; await loadAll(); render();
+  } else if (e.target.id === 'cf') {
+    const p = $('c_pw').value; if (p !== $('c_pw2').value) { err = "The two passwords don't match."; render(); return; }
+    const {data, error} = await sb.auth.updateUser({password: p, data: {must_change: false}});
+    if (error) { err = error.message.includes('different') ? 'Please choose a new password, not the temporary one.' : "Couldn't save the password."; render(); return; }
+    me = data.user; toast('Password saved'); await loadAll(); render();
+  }
+});
+boot();
+}
+</script>
+</body>
+</html>

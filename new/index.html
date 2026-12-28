@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Order from Amora Bakes & Cafe | ZenHub</title>
+<meta name="description" content="Order from Amora Bakes & Cafe on NIT Puducherry campus or nearby. Run by ZenHub.">
+<link rel="icon" href="zenhub-logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<style>
+.item .pic{display:block;width:calc(100% + 32px);margin:-16px -16px 4px;height:190px;object-fit:contain;border-radius:16px 16px 0 0;background:#fff}
+.err{color:var(--red);font-size:14px;margin:6px 0 0}
+.loading{padding:40px 0;color:var(--mute)}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="#home" style="color:inherit;text-decoration:none;display:flex;gap:12px;align-items:center"><img src="zenhub-logo.webp" alt="ZenHub" width="160" height="37" style="height:37px;width:auto;display:block"><span><small style="margin-top:0">Shops, products and services near NIT Puducherry</small></span></a>
+    <nav id="nav"><a href="#home">All shops</a><a href="#order">Amora</a></nav>
+  </div>
+</header>
+<main class="wrap" id="app"><p class="loading">Loading the menu…</p></main>
+<footer class="wrap" style="padding:28px 16px 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin-top:32px">© 2027 ZenHub. Developed by <a href="https://www.zenhubenterprises.co.in" target="_blank" rel="noopener">ZenHub</a>. Food is prepared, delivered and billed by the shop.</footer>
+<div class="toast" id="toast" role="status"></div>
+<script src="common.js"></script>
+<script>
+{
+const SRC = new URLSearchParams(location.search).get('src') || 'direct';
+const LAST = 'zh-last-order';
+let shop = null, open = true, products = [], cat = 'All', basket = [], pick = {}, order = null, poll = 0, busy = false, err = '';
+let form = {type:'regular', loc:'campus', mode:'pickup', address:'', landmark:'', pin:'', name:'', phone:'', spot:'', slot:SLOTS[0], note:'', opt_in:false, share:false};
+let enq = null, enqForm = {name:'', phone:'', qty:'', by:'', note:''}, asked = new Set();
+
+const imgUrl = f => '/img/' + encodeURIComponent(f) + '.jpg';
+const prod = id => products.find(p => p.id === id);
+const total = () => basket.reduce((a, l) => a + prod(l.id).variants[l.v].price * l.qty, 0);
+const areaOf = pin => (shop.delivery_areas || []).find(a => a.pin === pin);
+function charge(t){ if (form.loc !== 'outside' || form.mode !== 'delivery') return 0; const a = areaOf(form.pin); return !a || (shop.free_delivery_above && t >= shop.free_delivery_above) ? 0 : Number(a.charge) || 0; }
+
+async function load(){
+  const [s] = await rest(`shops?slug=eq.${SHOP}&select=id,name,free_delivery_above,delivery_spots,pickup_address,min_order_outside,delivery_areas`);
+  shop = s;
+  products = await rest(`products?shop_id=eq.${s.id}&active=eq.true&select=id,category,name,description,variants,image&order=sort`);
+  const o = await rest('rpc/shop_open', {method:'POST', body: JSON.stringify({p_slug: SHOP})}).catch(() => [{open:true}]);
+  open = !o?.[0] || o[0].open !== false;
+}
+
+/* ---------- home: all shops + ZenHub ---------- */
+function enquiryForm(it){
+  const minBy = new Date(Date.now() + it.days * 864e5).toISOString().slice(0, 10), demo = it.cta !== 'Ask for a quote';
+  const ok = enqForm.name.trim().length > 1 && /^[6-9]\d{9}$/.test(enqForm.phone) && (!enqForm.by || enqForm.by >= minBy);
+  return `<form id="eqf" class="card" style="margin-top:12px"><h3 style="margin-top:0">${esc(it.cta)}: ${esc(it.name)}</h3>
+    <div class="set"><label>Your name<input id="e_name" value="${esc(enqForm.name)}" autocomplete="name"></label><label>Mobile number<input id="e_phone" inputmode="numeric" value="${esc(enqForm.phone)}" autocomplete="tel"></label></div>
+    ${demo ? '' : `<div class="set"><label>Quantity<input id="e_qty" value="${esc(enqForm.qty)}" placeholder="e.g. 200"></label><label>Needed by<input id="e_by" type="date" min="${minBy}" value="${esc(enqForm.by)}"></label></div>
+    ${enqForm.by && enqForm.by < minBy ? `<p class="err">This takes at least ${it.days} days. The earliest date is ${dd(minBy)}.</p>` : ''}`}
+    <label>${it.id === 'check' ? 'Your department or office, and the work that takes the most time' : it.id === 'events' ? 'Your event and what you need' : it.id === 'fees' ? 'Hostel or department, number of students, how fees are collected now' : it.id === 'ai' ? 'What work you want automated' : it.id === 'pc' ? 'Project, software you will run and budget' : 'Details (size, colour, logo, text)'}<textarea id="e_note" rows="3">${esc(enqForm.note)}</textarea></label>
+    <div style="display:flex;gap:8px"><button class="pri" ${ok && !busy ? '' : 'disabled'}>Send to ZenHub</button><button type="button" data-enqclose="1">Close</button></div></form>`;
+}
+function viewHome(){
+  return `<h1>ZenHub</h1>
+  <p class="sub">Order from shops near NIT Puducherry, on campus or outside, and get ZenHub's own products and services. No extra charges for customers.</p>
+  <h2>Shops</h2>
+  <div class="shops" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
+    <a class="card" href="#order" style="text-decoration:none;color:inherit;display:block">
+      <span class="pill">${open ? 'Open for orders' : 'Not taking orders now'}</span>
+      <h2 style="margin:10px 0 4px">Amora Bakes & Cafe</h2>
+      <p class="note" style="margin:0 0 12px">Burgers, fried chicken, momos, desserts, shakes and more. Campus delivery or pickup.</p>
+      <b style="color:var(--green)">See menu and order →</b></a>
+    <div class="card" style="border-style:dashed;background:transparent"><h2 style="margin:0 0 4px">Run a shop near NITPY?</h2><p class="note" style="margin:0">Get orders from campus and nearby customers with ZenHub. Talk to ZenHub at <a href="https://www.zenhubenterprises.co.in" target="_blank" rel="noopener">zenhubenterprises.co.in</a>.</p></div>
+  </div>
+  <h2 style="margin-top:32px">From ZenHub</h2>
+  <p class="sub">Products and custom software for departments, hostels, events and offices. Bulk orders welcome.</p>
+  <div class="inst">
+    <div><p class="perk-k">For NITPY departments, hostels and offices</p>
+      <h2>The app you order food on is ZenHub software. We can build one for your office.</h2>
+      <p class="perk-s">Tell us the job that eats your staff's time: fee collection, payment reminders, registers, event registrations, reports. We'll visit, look at how it's done today and show you what can be automated. Free, and you decide after the demo.</p></div>
+    <div class="inst-r"><ul><li>Software made for your process, not a generic app</li><li>Local team in Karaikal, on campus when you need us</li><li>Start small: one office, one month</li></ul>
+      <button type="button" class="pri" data-enq="check">Book a free software check</button></div>
+  </div>
+  <div class="shops" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px">
+    ${ZH_ITEMS.filter(i => !i.hide).map(it => `<div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="pill" style="width:fit-content">${it.cta === 'Book a demo' ? 'Demo in ' + it.days + ' days' : 'Ready in ' + it.days + '+ days'}</span>
+      <h2 style="margin:0">${esc(it.name)}</h2><p class="note" style="margin:0;flex:1">${esc(it.what)}</p>
+      ${it.min ? `<p class="note" style="margin:0">Minimum: ${esc(it.min)}</p>` : ''}
+      <button type="button" data-enq="${it.id}">${esc(it.cta)}</button></div>`).join('')}
+  </div>
+  ${enq ? enquiryForm(ZH_ITEMS.find(i => i.id === enq)) : ''}`;
+}
+
+/* ---------- Amora order page ---------- */
+function viewOrder(){
+  if (!shop) return '<p class="loading">Loading the menu…</p>';
+  const cats = ['All', ...new Set(products.map(p => p.category))], list = products.filter(p => cat === 'All' || p.category === cat), t = total();
+  const areas = shop.delivery_areas || [], out = form.loc === 'outside';
+  if (out && !areas.length) form.mode = 'pickup';
+  const del = out && form.mode === 'delivery', pinOk = /^[1-9]\d{5}$/.test(form.pin), area = areaOf(form.pin), ch = charge(t);
+  const belowMin = out && basket.length && t < (shop.min_order_outside || 0);
+  const placeOk = out ? (form.mode === 'pickup' || (area && form.address.trim().length >= 8)) : !!form.spot;
+  const ready = open && !busy && basket.length && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin;
+  return `<p style="margin:0 0 8px"><a href="#home">← All shops</a></p><h1>Order from Amora</h1>
+  <p class="sub">Pick your items and send the order. No ZenHub charges: you pay Amora for the food on delivery or at pickup.</p>
+  ${open ? '' : `<div class="banner hold"><b>Amora isn't taking online orders right now.</b> You can still look at the menu. Please check back soon.</div>`}
+  <div class="grid2">
+   <section>
+    <div class="chips" role="group" aria-label="Categories">${cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}</button>`).join('')}</div>
+    <div class="items">${list.map(p => `<div class="card item">${p.image ? `<img class="pic" src="${imgUrl(p.image)}" alt="${esc(p.name)}" loading="lazy" width="520" height="390">` : ''}<b>${esc(p.name)}</b><p>${esc(p.description || '')}</p>
+      <div class="row">${p.variants.length > 1 ? `<select data-var="${p.id}" aria-label="Size">${p.variants.map((v, i) => `<option value="${i}" ${(pick[p.id] | 0) === i ? 'selected' : ''}>${esc(v.label)} · ${rs(v.price)}</option>`).join('')}</select>` : `<span class="price" style="flex:1">${rs(p.variants[0].price)}</span>`}
+      <button class="dk" data-add="${p.id}" ${open ? '' : 'disabled'}>Add</button></div></div>`).join('')}</div>
+   </section>
+   <aside class="card sticky">
+    <h2>Your basket</h2>
+    ${basket.length ? `<ul class="lines">${basket.map((l, i) => { const p = prod(l.id), v = p.variants[l.v]; return `<li><span>${esc(p.name)}${v.label ? ` <span class="note">${esc(v.label)}</span>` : ''}<br><span class="qty"><button data-dec="${i}" aria-label="Less">−</button>${l.qty}<button data-inc="${i}" aria-label="More">+</button></span></span><span>${rs(v.price * l.qty)}</span></li>`; }).join('')}</ul>` : '<p class="note">Your basket is empty. Add something from the menu.</p>'}
+    <div class="sum">${del && area ? `<span>Food</span><span>${rs(t)}</span><span>Delivery to ${esc(area.name)}</span><span>${ch ? rs(ch) : 'Free'}</span>` : ''}<span class="big">${out && form.mode === 'pickup' ? 'Pay Amora at pickup' : 'Pay Amora on delivery'}</span><span class="big">${basket.length ? rs(t + ch) : '–'}</span></div>
+    ${belowMin ? `<p class="note">Outside-campus orders need at least ${rs(shop.min_order_outside)} of food.</p>` : ''}
+    <form id="of">
+      <span class="note">Order type</span>
+      <div class="types">${TYPES.map(([k, l]) => `<label><input type="radio" name="otype" value="${k}" ${form.type === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+      <label>Your name<input id="f_name" autocomplete="name" value="${esc(form.name)}" required></label>
+      <label>Mobile number<input id="f_phone" inputmode="numeric" autocomplete="tel" value="${esc(form.phone)}" required></label>
+      <span class="note">Where are you?</span>
+      <div class="types"><label><input type="radio" name="loc" value="campus" ${!out ? 'checked' : ''}> Inside NITPY campus</label><label><input type="radio" name="loc" value="outside" ${out ? 'checked' : ''}> Outside campus</label></div>
+      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${(shop.delivery_spots || []).map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>`
+      : `${areas.length ? `<div class="types"><label><input type="radio" name="mode" value="pickup" ${form.mode === 'pickup' ? 'checked' : ''}> Pick up from shop</label><label><input type="radio" name="mode" value="delivery" ${del ? 'checked' : ''}> Home delivery</label></div>` : ''}
+        ${del ? `<label>PIN code<input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" value="${esc(form.pin)}"></label>
+          ${pinOk && !area ? `<p class="err">Amora doesn't deliver to ${esc(form.pin)} yet. Please choose pickup.</p>` : ''}
+          ${area ? `<p class="note">${esc(area.name)}: delivery ${rs(area.charge)}${shop.free_delivery_above ? ', free above ' + rs(shop.free_delivery_above) : ''}.</p>` : ''}
+          <label>House, street and area<input id="f_address" autocomplete="street-address" value="${esc(form.address)}"></label>
+          <label>Landmark (optional)<input id="f_landmark" value="${esc(form.landmark)}"></label>
+          <p class="note">Amora sees your address only after accepting your order.</p>`
+        : `<p class="note">Pick up from Amora Bakes & Cafe.${shop.pickup_address ? ' ' + esc(shop.pickup_address) : ' Amora will confirm the pickup address and time when it accepts.'}${areas.length ? '' : ' Home delivery outside campus is coming soon.'}</p>`}`}
+      <label>${out && form.mode === 'pickup' ? 'Pickup time' : 'Delivery time'}<select id="f_slot">${SLOTS.map(s => `<option ${s === form.slot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
+      <label>Note for Amora (optional)<textarea id="f_note" rows="2">${esc(form.note)}</textarea></label>
+      <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_share" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.share ? 'checked' : ''}> Amora may have my number to contact me about orders</label>
+      <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_opt" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.opt_in ? 'checked' : ''}> Send me offers from campus shops and ZenHub</label>
+      <button class="pri" style="width:100%" ${ready ? '' : 'disabled'}>${busy ? 'Sending…' : 'Send order to Amora'}</button>
+      ${err ? `<p class="err">${esc(err)}</p>` : ''}
+      <p class="note">Your number stays with ZenHub unless you tick the first box. You can cancel until Amora accepts.</p>
+    </form>
+   </aside>
+  </div>`;
+}
+
+/* ---------- tracking + ZenHub perk ---------- */
+function perkCard(o){
+  if (o.status === 'cancelled_by_customer' || o.status === 'cancelled_by_shop') return '';
+  const code = 'ZH' + o.order_no.replace(/\D/g, '');
+  const head = o.status === 'sent_to_shop' ? 'While Amora confirms your order' : o.status === 'delivered' ? 'Enjoy your food!' : o.status === 'rejected' || o.status === 'expired' ? 'Sorry about this order' : 'Amora is on it';
+  return `<section class="perk" aria-label="Offer from ZenHub">
+    <p class="perk-k">${esc(head)} · From ZenHub</p>
+    <h2>Your order unlocked a ZenHub perk: ${rs(PERK.off)} off</h2>
+    <p class="perk-s">Use it on any ZenHub product or service above ${rs(PERK.above)} in the next ${PERK.days} days. Your code <b class="code">${code}</b> is saved to your number, so there's nothing to remember.</p>
+    <div class="perk-grid">${ZH_ITEMS.filter(i => !i.hide).map(it => `<div class="perk-i"><b>${esc(it.name)}</b><span>${it.cta === 'Book a demo' ? 'Demo in ' + it.days + ' days' : 'Ready in ' + it.days + '+ days'}</span>
+      ${asked.has(it.id) ? '<span class="perk-ok">Requested. ZenHub will call you.</span>' : `<button type="button" data-perk="${it.id}" data-code="${code}">${esc(it.cta === 'Ask for a quote' ? 'Get a quote' : it.cta)}</button>`}</div>`).join('')}</div>
+    <p class="perk-s" style="margin-top:14px">Work in a department or office? The app you just ordered on is ZenHub software, and we build custom software too. ${asked.has('check') ? '<b style="color:#4ade80">Free check requested.</b>' : `<button type="button" data-perk="check" data-code="${code}" style="min-height:32px;padding:2px 10px;background:transparent;color:#10E58A;border-color:#10E58A66">Book a free software check</button>`}</p>
+    <p class="perk-s" style="margin-top:8px">One tap sends your request with the name and number from this order. No forms.</p>
+    <label class="perk-n"><input type="checkbox" data-notify="1" ${o.opt_in ? 'checked' : ''}> Tell me when new shops and offers come to ZenHub near NITPY</label>
+    <p class="perk-s"><a href="#home">See all shops on ZenHub →</a></p>
+  </section>`;
+}
+function viewTrack(){
+  const o = order;
+  if (!o) return '<p class="loading">Loading your order…</p>';
+  const steps = ['sent_to_shop', 'accepted', 'ready', 'delivered'], at = steps.indexOf(o.status);
+  const left = Math.max(0, Math.round((new Date(o.accept_deadline) - Date.now()) / 60000));
+  const pickup = o.fulfilment === 'pickup';
+  return `<h1>Order ${esc(o.order_no)}</h1>
+  <p class="sub">Thanks ${esc(o.first_name)}. ${o.status === 'sent_to_shop' ? `Amora has your ${esc((TYPE[o.order_type] || 'order').toLowerCase())} and will confirm it. If they don't reply ${left > 180 ? 'within ' + Math.ceil(left / 60) + ' hours' : 'in ' + left + ' minutes'}, the order is closed and you'll see it here.` : o.status === 'accepted' ? 'Amora accepted your order and is preparing it.' : o.status === 'ready' ? (pickup ? 'Your order is ready to pick up.' : 'Your order is ready and on its way.') : o.status === 'delivered' ? 'Your order is complete.' : ''} This page updates by itself.</p>
+  <div class="card" style="max-width:720px">
+    ${at >= 0 ? `<div class="steps">${['Sent to Amora', 'Accepted', 'Ready', pickup ? 'Picked up' : 'Delivered'].map((s, i) => `<span class="${i <= at ? 'on' : ''}">${s}</span>`).join('')}</div>` : `<p><span class="pill bad">${esc(LABEL[o.status] || o.status)}</span></p>`}
+    <ul class="lines">${(o.order_items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)} ${esc(i.variant || '')}</span><span>${rs(i.qty * i.unit_price)}</span></li>`).join('')}</ul>
+    <div class="sum">${Number(o.delivery_charge) ? `<span>Delivery</span><span>${rs(o.delivery_charge)}</span>` : ''}<span>${pickup ? 'Pay Amora at pickup' : 'Pay Amora on delivery'}</span><span class="price">${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</span></div>
+    <p class="note">${esc(TYPE[o.order_type] || '')} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</p>
+    <div class="tools">${o.status === 'sent_to_shop' ? '<button class="bad" data-ccancel="1">Cancel order</button>' : ''}<button data-new="1">Place another order</button></div>
+  </div>
+  ${perkCard(o)}`;
+}
+
+/* ---------- routing ---------- */
+const VIEWS = {home: viewHome, order: viewOrder, track: viewTrack};
+function route(){ const h = location.hash.slice(1); return VIEWS[h] ? h : (localStorage.getItem(LAST) && !h ? 'track' : 'order'); }
+function render(){
+  const r = route();
+  document.documentElement.dataset.brand = r === 'home' ? 'zh' : 'shop';
+  for (const a of $('nav').children) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + (r === 'track' ? 'order' : r));
+  const f = document.activeElement?.id; $('app').innerHTML = VIEWS[r]();
+  if (f && $(f)) { const e = $(f); e.focus(); if (e.setSelectionRange && /text|tel|search/.test(e.type || 'text')) try { e.setSelectionRange(e.value.length, e.value.length); } catch {} }
+  clearTimeout(poll);
+  if (r === 'track') refresh();
+}
+async function refresh(){
+  const id = localStorage.getItem(LAST); if (!id) { location.hash = '#order'; return; }
+  try {
+    const o = await api('status?id=' + id, null, 'GET');
+    const changed = !order || order.status !== o.status || order.id !== o.id;
+    order = o; if (changed && route() === 'track') { const y = scrollY; $('app').innerHTML = viewTrack(); scrollTo(0, y); }
+    if (!['delivered', 'rejected', 'expired', 'cancelled_by_customer', 'cancelled_by_shop'].includes(o.status)) poll = setTimeout(refresh, 15000);
+  } catch (e) { if (/not found|bad id/.test(e.message)) { localStorage.removeItem(LAST); location.hash = '#order'; } else poll = setTimeout(refresh, 30000); }
+}
+window.addEventListener('hashchange', render);
+
+const app = $('app');
+app.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.cat) { cat = d.cat; render(); }
+  else if (d.add) { const v = pick[d.add] | 0, l = basket.find(l => l.id === d.add && l.v === v); l ? l.qty++ : basket.push({id: d.add, v, qty: 1}); render(); toast('Added to basket'); }
+  else if (d.inc) { basket[d.inc].qty++; render(); }
+  else if (d.dec) { if (--basket[d.dec].qty < 1) basket.splice(d.dec, 1); render(); }
+  else if (d.ccancel) { b.disabled = true; try { await api('cancel', {order_id: order.id}); toast('Order cancelled'); order = null; refresh(); } catch (x) { toast(x.message); b.disabled = false; } }
+  else if (d.new) { localStorage.removeItem(LAST); order = null; basket = []; asked = new Set(); location.hash = '#order'; }
+  else if (d.perk) { b.disabled = true; const it = ZH_ITEMS.find(i => i.id === d.perk);
+    try { await api('enquiry', {item: it.name, order_id: order.id, perk_code: d.code, source: 'After Amora order ' + order.order_no}); asked.add(it.id); $('app').innerHTML = viewTrack(); toast(`Sent. ZenHub will call you about ${it.name.toLowerCase()}.`); }
+    catch (x) { toast(x.message); b.disabled = false; } }
+  else if (d.enq) { enq = enq === d.enq ? null : d.enq; render(); if (enq) $('eqf')?.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+  else if (d.enqclose) { enq = null; render(); }
+});
+app.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.name === 'otype') { form.type = t.value; render(); }
+  if (t.name === 'loc') { form.loc = t.value; render(); }
+  if (t.name === 'mode') { form.mode = t.value; render(); }
+  if (t.dataset.var) pick[t.dataset.var] = +t.value;
+  if (t.id === 'f_spot' || t.id === 'f_slot') { form[t.id.slice(2)] = t.value; render(); }
+  if (t.id === 'f_share') form.share = t.checked;
+  if (t.id === 'f_opt') form.opt_in = t.checked;
+  if (t.dataset.notify) { try { await api('notify', {order_id: order.id, on: t.checked}); order.opt_in = t.checked; toast(t.checked ? "We'll tell you about new shops and offers" : 'Okay, no offers'); } catch (x) { toast(x.message); t.checked = !t.checked; } }
+});
+app.addEventListener('input', e => {
+  const t = e.target;
+  const em = {e_name:'name', e_phone:'phone', e_qty:'qty', e_by:'by', e_note:'note'}[t.id];
+  if (em) { enqForm[em] = t.id === 'e_phone' ? t.value.replace(/\D/g, '').slice(0, 10) : t.value; if (t.id === 'e_phone') t.value = enqForm.phone; if (t.id !== 'e_note') render(); return; }
+  const m = {f_name:'name', f_phone:'phone', f_note:'note', f_pin:'pin', f_address:'address', f_landmark:'landmark'}[t.id];
+  if (m) { form[m] = t.id === 'f_phone' ? t.value.replace(/\D/g, '').slice(0, 10) : t.id === 'f_pin' ? t.value.replace(/\D/g, '').slice(0, 6) : t.value; if (t.id === 'f_phone') t.value = form.phone; if (t.id === 'f_pin') t.value = form.pin; err = ''; if (t.id !== 'f_note') render(); }
+});
+app.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (e.target.id === 'of') {
+    busy = true; err = ''; render();
+    const out = form.loc === 'outside';
+    try {
+      const r = await api('create', {shop: SHOP, items: basket.map(l => ({product_id: l.id, variant: l.v, qty: l.qty})), name: form.name.trim(), phone: form.phone,
+        type: form.type, spot: out ? null : form.spot, slot: form.slot, note: form.note, opt_in: form.opt_in, share_contact: form.share,
+        location: form.loc, fulfilment: out ? (form.mode === 'delivery' ? 'home_delivery' : 'pickup') : 'campus_delivery',
+        address: form.address, landmark: form.landmark, pin: form.pin || null, src: SRC});
+      localStorage.setItem(LAST, r.order_id); basket = []; order = null; busy = false; location.hash = '#track';
+    } catch (x) { busy = false; err = x.message; render(); }
+  } else if (e.target.id === 'eqf') {
+    const it = ZH_ITEMS.find(i => i.id === enq); busy = true; render();
+    try { await api('enquiry', {item: it.name, name: enqForm.name.trim(), phone: enqForm.phone, qty: enqForm.qty, needed_by: enqForm.by || null, note: enqForm.note, source: 'Main page'});
+      toast(`Sent. ZenHub will call you about ${it.name.toLowerCase()}.`); enq = null; enqForm = {name:'', phone:'', qty:'', by:'', note:''}; }
+    catch (x) { toast(x.message); }
+    busy = false; render();
+  }
+});
+
+load().then(render).catch(() => { $('app').innerHTML = '<p class="err">Couldn\'t load the menu. Please check your connection and refresh.</p>'; });
+render();
+}
+</script>
+</body>
+</html>
