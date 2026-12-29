@@ -29,7 +29,7 @@
 <main class="wrap" id="app"><p class="loading">Loading the menu…</p></main>
 <footer class="wrap" style="padding:28px 16px 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin-top:32px">© 2027 ZenHub. Developed by <a href="https://www.zenhubenterprises.co.in" target="_blank" rel="noopener">ZenHub</a>. Food is prepared, delivered and billed by the shop.</footer>
 <div class="toast" id="toast" role="status"></div>
-<script src="common.js?v=9"></script>
+<script src="common.js?v=10"></script>
 <script>
 {
 const SRC = new URLSearchParams(location.search).get('src') || 'direct';
@@ -58,7 +58,7 @@ const areaOf = pin => (shop.delivery_areas || []).find(a => a.pin === pin);
 function charge(t){ if (form.loc !== 'outside' || form.mode !== 'delivery') return 0; const a = areaOf(form.pin); return !a || (shop.free_delivery_above && t >= shop.free_delivery_above) ? 0 : Number(a.charge) || 0; }
 
 async function load(){
-  const [s] = await rest(`shops?slug=eq.${SHOP}&select=id,name,free_delivery_above,delivery_spots,pickup_address,min_order_outside,delivery_areas,opens_at,closes_at`);
+  const [s] = await rest(`shops?slug=eq.${SHOP}&select=id,name,free_delivery_above,delivery_spots,pickup_address,min_order_outside,delivery_areas,opens_at,closes_at,delivery_slots`);
   shop = s;
   products = await rest(`products?shop_id=eq.${s.id}&active=eq.true&select=id,category,name,description,variants,image,sold_out&order=sort`);
   const o = await rest('rpc/shop_open', {method:'POST', body: JSON.stringify({p_slug: SHOP})}).catch(() => [{open:true}]);
@@ -232,7 +232,7 @@ function viewOrder(){
       <label>Mobile number<input id="f_phone" inputmode="numeric" autocomplete="tel" value="${esc(form.phone)}" required></label>
       <span class="note">Where are you?</span>
       <div class="types"><label><input type="radio" name="loc" value="campus" ${!out ? 'checked' : ''}> Inside NITPY campus</label><label><input type="radio" name="loc" value="outside" ${out ? 'checked' : ''}> Outside campus</label></div>
-      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${(shop.delivery_spots || []).map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>${/security/i.test(form.spot) ? `<p class="note">Amora hands over your order at the security desk here. Keep this page open: it tells you when your order arrives. If you haven't already paid by UPI, pay Amora's delivery person when you collect it.</p>` : ''}`
+      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${spotGroups(shop.delivery_spots || []).map(([g, l]) => `<optgroup label="${g}">${l.map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</optgroup>`).join('')}</select></label>${dropDesk(form.spot) ? `<p class="note">Amora hands over your order at the ${dropDesk(form.spot)} here. Keep this page open: it tells you when your order arrives. If you haven't already paid by UPI, pay Amora's delivery person when you collect it.</p>` : ''}`
       : `${areas.length ? `<div class="types"><label><input type="radio" name="mode" value="pickup" ${form.mode === 'pickup' ? 'checked' : ''}> Pick up from shop</label><label><input type="radio" name="mode" value="delivery" ${del ? 'checked' : ''}> Home delivery</label></div>` : ''}
         ${del ? `<label>PIN code<input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" value="${esc(form.pin)}"></label>
           ${pinOk && !area ? `<p class="err">Amora doesn't deliver to ${esc(form.pin)} yet. Please choose pickup.</p>` : ''}
@@ -241,7 +241,7 @@ function viewOrder(){
           <label>Landmark (optional)<input id="f_landmark" value="${esc(form.landmark)}"></label>
           <p class="note">Amora sees your address only after accepting your order.</p>`
         : `<p class="note">Pick up from Amora Bakes & Cafe.${shop.pickup_address ? ' ' + esc(shop.pickup_address) : ' Amora will confirm the pickup address and time when it accepts.'}${areas.length ? '' : ' Home delivery outside campus is coming soon.'}</p>`}`}
-      <label>${out && form.mode === 'pickup' ? 'Pickup time' : 'Delivery time'}<select id="f_slot">${slotList.map(s => `<option ${s === form.slot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
+      <label>${out && form.mode === 'pickup' ? 'Pickup time' : 'Delivery time'}<select id="f_slot">${slotList.map(s => `<option ${s === form.slot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>${(shop.delivery_slots || []).length ? `<p class="note">Standard delivery runs every day at ${esc(shop.delivery_slots.map(x => hourText(x.from) + ' – ' + hourText(x.to)).join(' and '))}. Order at least 1 hour before.</p>` : ''}
       <label>Note for Amora (optional)<textarea id="f_note" rows="2">${esc(form.note)}</textarea></label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_share" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.share ? 'checked' : ''}> Amora may have my number to contact me about orders</label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_opt" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.opt_in ? 'checked' : ''}> Send me offers from campus shops and ZenHub</label>
@@ -303,7 +303,7 @@ function viewTrack(){
     <p class="note">${esc(TYPE[o.order_type] || '')} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</p>
     ${payBox(o)}
     ${alertBox(o)}
-    ${o.delivery_code && ['accepted', 'ready'].includes(o.status) && (!o.pay_first || o.pay_status === 'received') ? `<div class="banner" style="margin:12px 0">${o.arrived_at ? `<b>Your order is at ${esc(o.delivery_spot.replace(/\s*\(security desk\)/i, ', security desk'))} now.</b> Please come and collect it.<br>` : ''}Delivery code: <b style="font-size:1.6em;letter-spacing:.2em">${esc(o.delivery_code)}</b><br><span class="note">Tell this code to Amora's delivery person only when you get your order.</span></div>` : ''}
+    ${o.delivery_code && ['accepted', 'ready'].includes(o.status) && (!o.pay_first || o.pay_status === 'received') ? `<div class="banner" style="margin:12px 0">${o.arrived_at ? `<b>Your order is at ${esc(spotName(o.delivery_spot))} now.</b> Please come and collect it.<br>` : ''}Delivery code: <b style="font-size:1.6em;letter-spacing:.2em">${esc(o.delivery_code)}</b><br><span class="note">Tell this code to Amora's delivery person only when you get your order.</span></div>` : ''}
     <div class="tools">${o.status === 'sent_to_shop' || (o.status === 'accepted' && o.pay_status === 'due') ? '<button class="bad" data-ccancel="1">Cancel order</button>' : ''}<button data-new="1">Place another order</button></div>
   </div>
   ${perkCard(o)}

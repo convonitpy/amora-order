@@ -50,11 +50,17 @@ const dayText = (days = 0) => new Date(Date.now() + IST + days * 864e5).toLocale
 const nowMin = () => { const d = new Date(Date.now() + IST); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
 function openAt(s, m){ if (!s || !s.opens_at || !s.closes_at) return true; const o = hm(s.opens_at), c = hm(s.closes_at); return o < c ? m >= o && m < c : m >= o || m < c; }
 function opensText(s){ return `${dayText(nowMin() < hm(s.opens_at) ? 0 : 1)}, ${hourText(s.opens_at)}`; }
-/* Delivery times carry the date, so an order placed at night can't be read as the wrong day. */
+/* Delivery choices: as soon as possible, or a standard daily time (set by the shop, ordered at least an hour before).
+   Times carry the date, so an order placed at night can't be read as the wrong day. */
+const SLOT_CUTOFF = 60;
 function slots(s){
-  const n = nowMin(), T = [[660,'11 AM – 12 PM'],[780,'1 – 2 PM'],[960,'4 – 5 PM'],[1080,'6 – 7 PM']].filter(([m]) => openAt(s, m));
-  return [openAt(s, n) ? 'As soon as possible' : `When Amora opens (${opensText(s)})`, ...T.filter(([m]) => m > n).map(([, t]) => `${dayText()}, ${t}`), ...T.map(([, t]) => `${dayText(1)}, ${t}`)];
+  const n = nowMin(), T = (s.delivery_slots || []).filter(x => openAt(s, hm(x.from))), txt = (x, d) => `Standard: ${dayText(d)}, ${hourText(x.from)} – ${hourText(x.to)}`;
+  return [openAt(s, n) ? 'As soon as possible' : `As soon as Amora opens (${opensText(s)})`, ...T.filter(x => hm(x.from) - SLOT_CUTOFF >= n).map(x => txt(x, 0)), ...T.map(x => txt(x, 1))];
 }
+/* where an order can be left: a security desk, or a shop counter where there is no security */
+const dropDesk = spot => /security/i.test(spot || '') ? 'security desk' : /shop counter/i.test(spot || '') ? 'shop counter' : '';
+const spotName = spot => String(spot || '').replace(/\s*\((security desk|shop counter)\)/i, ', $1');
+function spotGroups(list){ const g = [['Hostels', /hostel/i], ['Departments and blocks', /block|library/i], ['Other places', /./]], used = new Set(); return g.map(([k, r]) => [k, list.filter(s => !used.has(s) && r.test(s) && used.add(s))]).filter(x => x[1].length); }
 
 /* Custom printing (made to order, minimum 50 pieces). Method per product: UV DTF for hard, smooth surfaces (mugs, files, laptops, ID cards);
    laser engraving for metal and leather (steel bottles, metal pens, leather diaries; one tone); DTF for fabric. Confirm with the supplier. */
