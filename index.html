@@ -49,7 +49,7 @@ async function load(){
   products = await rest(`products?shop_id=eq.${s.id}&active=eq.true&select=id,category,name,description,variants,image&order=sort`);
   const o = await rest('rpc/shop_open', {method:'POST', body: JSON.stringify({p_slug: SHOP})}).catch(() => [{open:true}]);
   open = !o?.[0] || o[0].open !== false;
-  stock = await rest('catalogue?active=eq.true&select=id,category,name,description,pack,price,amazon_price,image,min_qty,lead_days&order=sort').catch(() => []);
+  stock = await rest('catalogue?active=eq.true&select=id,category,name,description,pack,price,image,min_qty,lead_days&order=sort').catch(() => []);
 }
 
 
@@ -66,7 +66,7 @@ function storeView(where){
   <div class="items">${list.map(s => { const q = quote[s.id] || 0; return `<div class="card item">${s.image ? `<img class="pic" src="${imgZ(s.image)}" alt="${esc(s.name)}" loading="lazy" width="520" height="390">` : ''}<b>${esc(s.name)}</b>
     <p>${esc(s.description || '')}${s.pack ? ` <span class="note">${esc(s.pack)}</span>` : ''}</p>
     <p class="note" style="margin:0">Minimum ${s.min_qty} · delivered in about ${s.lead_days} days after you confirm</p>
-    <div class="row"><span class="price" style="flex:1">${rs(s.price)}${s.amazon_price > s.price ? ` <s class="note">${rs(s.amazon_price)}</s>` : ''}</span>
+    <div class="row"><span class="price" style="flex:1">${rs(s.price)}</span>
     ${q ? `<span class="qty"><button data-sdec="${s.id}" aria-label="Less">−</button>${q}<button data-sinc="${s.id}" aria-label="More">+</button></span>` : `<button class="dk" data-sadd="${s.id}">Add</button>`}</div></div>`; }).join('')}</div>
   ${lines.length ? `<form id="qf" class="card" style="margin-top:16px;max-width:720px"><h3 style="margin-top:0">Your stationery list</h3>
     <ul class="lines">${lines.map(l => `<li><span>${l.q} × ${esc(l.s.name)}</span><span>${rs(l.s.price * l.q)}</span></li>`).join('')}</ul>
