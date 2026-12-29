@@ -1,4 +1,4 @@
-/* ZenHub live pages: shared settings and helpers.
+/* Live pages: shared settings and helpers.
    ANON is Supabase's public "anon" key. It is meant to be in web pages: the database's row level
    security only lets it read the menu and shop names. The secret service key is never here. */
 const SB = 'https://jmtnwuhqsciognwqupdy.supabase.co';
@@ -26,8 +26,8 @@ async function api(route, body, method = 'POST', token) {
   return j;
 }
 
-/* ZenHub's own products and services. Waiting times are editable here.
-   Everything is made to order: ZenHub buys from its suppliers only after the customer confirms. */
+/* Platform products and services. Waiting times are editable here.
+   Everything is made to order: bought from suppliers only after the customer confirms. */
 const ZH_ITEMS = [
   {id:'files', name:'Files and folders', what:'Custom printed files, folders and certificate holders for departments, events and offices.', days:7, min:'50 pieces', cta:'Ask for a quote'},
   {id:'gifts', name:'Custom printing: T-shirts, bags, mugs, gifts', what:'Your logo or event design on T-shirts, bags, mugs, bottles, files, diaries and more. Upload your design, see a mockup, and approve the final proof before we print. 50% advance, 50% on delivery.', days:7, min:'50 pieces', cta:'Design and see a mockup', go:'#print'},

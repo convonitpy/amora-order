@@ -1,9 +1,9 @@
-/* ZenHub phone alerts. Shows order alerts sent by ZenHub; it does not store or change any page. */
+/* Phone alerts. Shows order alerts; it does not store or change any page. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
   let m = {}; try { m = e.data.json(); } catch {}
-  e.waitUntil(self.registration.showNotification(m.title || 'ZenHub order update', {body: m.body || 'Open to see your order.', tag: m.tag || 'zenhub', renotify: true, requireInteraction: !!m.keep, icon: '/img/icon-192.png', vibrate: [400, 150, 400, 150, 400], data: {url: m.url || '/'}}));
+  e.waitUntil(self.registration.showNotification(m.title || 'Order update', {body: m.body || 'Open to see your order.', tag: m.tag || 'order', renotify: true, requireInteraction: !!m.keep, icon: '/img/icon-192.png', vibrate: [400, 150, 400, 150, 400], data: {url: m.url || '/'}}));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close(); const u = new URL(e.notification.data?.url || '/', self.location.origin);

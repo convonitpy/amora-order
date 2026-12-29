@@ -114,8 +114,8 @@ dialog::backdrop{background:#0008}
 .perk-i span{font-size:13px;color:#9ca3af}.perk-i button{margin-top:auto;background:#10E58A;color:#04120c;border-color:#10E58A;min-height:40px}
 .perk-i .perk-ok{color:#4ade80;font-weight:600;margin-top:auto}
 .perk-n{display:flex;gap:10px;align-items:center;color:#e5e7eb;margin:14px 0 8px;font-size:15px}.perk-n input{width:22px;min-height:22px;flex:none}
-/* ZenHub brand (taken from zenhubenterprises.co.in): near-black, emerald #10E58A, teal #14B8A6, sky #38BDF8; Space Grotesk + Inter.
-   Used on ZenHub's own screens (shop list, admin). Shop pages keep the shop's colours. */
+/* Platform screens: near-black, emerald #10E58A, teal #14B8A6, sky #38BDF8; Space Grotesk + Inter.
+   Used on platform screens (shop list, admin). Shop pages keep the shop's colours. */
 :root[data-brand=zh]{color-scheme:dark;--bg:#0a0a0a;--card:#131615;--ink:#e5e7eb;--mute:#9ca3af;--line:#ffffff1f;--green:#10E58A;--deep:#0f1a17;--gold:#10E58A;--cream:#e5e7eb;--red:#ff8f84;--ok:#4ade80}
 [data-brand=zh] body{font-family:Inter,system-ui,sans-serif}
 [data-brand=zh] h1,[data-brand=zh] h2,[data-brand=zh] .brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;letter-spacing:-.02em}

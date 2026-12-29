@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Order from Amora Bakes & Cafe | ZenHub</title>
-<meta name="description" content="Order from Amora Bakes & Cafe on NIT Puducherry campus or nearby. Run by ZenHub.">
-<link rel="icon" href="zenhub-logo.webp">
+<title>Order from Amora Bakes & Cafe</title>
+<meta name="description" content="Order from Amora Bakes & Cafe on NIT Puducherry campus or nearby.">
+<link rel="icon" href="img/icon-192.png">
 <link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -14,6 +14,7 @@
 .item .pic{display:block;width:calc(100% + 32px);margin:-16px -16px 4px;height:190px;object-fit:contain;border-radius:16px 16px 0 0;background:#fff}
 .err{color:var(--red);font-size:14px;margin:6px 0 0}
 .loading{padding:40px 0;color:var(--mute)}
+html[data-brand="zh"] .shoplogo{display:none!important}
 .zero{display:flex;gap:14px;align-items:center;background:#0a0a0a;color:#fff;border-radius:16px;padding:14px 18px;margin:0 0 16px}
 .zero b{flex:none;font-size:30px;line-height:1;color:#10E58A;white-space:nowrap}
 .zero span{font-size:15px;line-height:1.4}
@@ -22,14 +23,14 @@
 <body>
 <header>
   <div class="wrap bar">
-    <a class="brand" href="#home" style="color:inherit;text-decoration:none;display:flex;gap:12px;align-items:center"><img src="zenhub-logo.webp" alt="ZenHub" width="160" height="37" style="height:37px;width:auto;display:block"><span><small style="margin-top:0">Shops, products and services near NIT Puducherry</small></span></a>
+    <a class="brand" href="#home" style="color:inherit;text-decoration:none;display:flex;gap:12px;align-items:center"><img class="shoplogo" src="img/amora-logo.png" alt="Amora Bakes & Cafe" width="82" height="48" style="height:48px;width:auto;display:block"><span><small style="margin-top:0">Campus shops and services near NIT Puducherry</small></span></a>
     <nav id="nav"><a href="#home">All shops</a><a href="#order">Amora</a><a href="#find">My order</a></nav>
   </div>
 </header>
 <main class="wrap" id="app"><p class="loading">Loading the menu…</p></main>
-<footer class="wrap" style="padding:28px 16px 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin-top:32px">© 2027 ZenHub. Developed by <a href="https://www.zenhubenterprises.co.in" target="_blank" rel="noopener">ZenHub</a>. Food is prepared, delivered and billed by the shop.</footer>
+<footer class="wrap" style="padding:28px 16px 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin-top:32px">Food is prepared, delivered and billed by the shop. Help with this page: <a href="tel:+919566854745">9566854745</a></footer>
 <div class="toast" id="toast" role="status"></div>
-<script src="common.js?v=11"></script>
+<script src="common.js?v=12"></script>
 <script>
 {
 const SRC = new URLSearchParams(location.search).get('src') || 'direct';
@@ -43,7 +44,7 @@ let enq = null, enqForm = {name:'', phone:'', qty:'', by:'', note:''}, asked = n
 
 const imgUrl = f => '/img/' + encodeURIComponent(f) + '.jpg';
 const imgZ = f => /^https:\/\//.test(f) ? f : '/img/zh/' + encodeURIComponent(f);
-const zeroFee = () => `<div class="zero"><b>₹0</b><span><strong>No platform fee for customers.</strong><br>You pay the shop only for your food. ZenHub adds nothing.</span></div>`;
+const zeroFee = () => `<div class="zero"><b>₹0</b><span><strong>No platform fee for customers.</strong><br>You pay the shop only for your food. Nothing is added on top.</span></div>`;
 let alertsFor = localStorage.getItem('zh-alerts') || '';
 async function customerAlerts(id){ await pushOn({order_id: id}); alertsFor = id; localStorage.setItem('zh-alerts', id); }
 function alertBox(o){
@@ -79,14 +80,14 @@ async function load(){
 }
 
 
-/* ---------- ZenHub stationery store (quote list, ZenHub calls back) ---------- */
+/* ---------- stationery store (quote list, we call back) ---------- */
 function storeView(where){
   if (!stock.length) return '';
   const cats = ['All', ...new Set(stock.map(s => s.category))], list = stock.filter(s => scat === 'All' || s.category === scat);
   const lines = Object.entries(quote).map(([id, q]) => ({s: stock.find(x => x.id === id), q})).filter(l => l.s && l.q > 0);
   const sum = lines.reduce((a, l) => a + l.s.price * l.q, 0), track = where === 'track' && order;
   const ok = lines.length && (track || (qform.name.trim().length > 1 && /^[6-9]\d{9}$/.test(qform.phone)));
-  return `<section id="store" style="margin-top:32px"><h2>ZenHub stationery</h2>
+  return `<section id="store" style="margin-top:32px"><h2>Stationery</h2>
   <p class="sub">Files, folders, bags and office supplies at online prices, delivered on campus. Made to order, with bulk rates for departments and hostels.${track ? ` Your ${rs(PERK.off)} perk applies above ${rs(PERK.above)}.` : ''}</p>
   ${cats.length > 2 ? `<div class="chips" role="group" aria-label="Stationery categories">${cats.map(c => `<button data-scat="${esc(c)}" aria-pressed="${c === scat}">${esc(c)}</button>`).join('')}</div>` : ''}
   <div class="items">${list.map(s => { const q = quote[s.id] || 0; return `<div class="card item">${s.image ? `<img class="pic" src="${imgZ(s.image)}" alt="${esc(s.name)}" loading="lazy" width="520" height="390">` : ''}<b>${esc(s.name)}</b>
@@ -99,9 +100,9 @@ function storeView(where){
     <div class="sum"><span class="big">Estimated total</span><span class="big">${rs(sum)}</span></div>
     ${track ? '' : `<div class="set"><label>Your name<input id="q_name" value="${esc(qform.name)}" autocomplete="name"></label><label>Mobile number<input id="q_phone" inputmode="numeric" value="${esc(qform.phone)}" autocomplete="tel"></label></div>`}
     <label>Delivery place, department, or anything else<textarea id="q_note" rows="2">${esc(qform.note)}</textarea></label>
-    <p class="note">Nothing to pay now. Everything is made to order: ZenHub calls you to confirm the price and delivery date, then orders it from the supplier. You pay on delivery.</p>
-    <button class="pri" ${ok && !busy ? '' : 'disabled'}>Send my list to ZenHub</button></form>`
-  : qsent ? '<p class="note" style="margin-top:12px"><b>List sent.</b> ZenHub will call you to confirm.</p>' : ''}
+    <p class="note">Nothing to pay now. Everything is made to order: we call you to confirm the price and delivery date, then order it from the supplier. You pay on delivery.</p>
+    <button class="pri" ${ok && !busy ? '' : 'disabled'}>Send my list</button></form>`
+  : qsent ? '<p class="note" style="margin-top:12px"><b>List sent.</b> We will call you to confirm.</p>' : ''}
   </section>`;
 }
 
@@ -142,9 +143,9 @@ function viewPrint(){
   const P = PRINT.find(p => p.id === pr.prod), d = new Date(); d.setDate(d.getDate() + P.days); const minBy = d.toISOString().slice(0, 10);
   const fromOrder = pr.order && order && order.id === pr.order, q = Number(pr.qty);
   const ok = !busy && pr.logo && q >= PRINT_MOQ && (fromOrder || (pr.name.trim().length > 1 && /^[6-9]\d{9}$/.test(pr.phone))) && (!pr.by || pr.by >= minBy);
-  return `<p style="margin:0 0 8px"><a href="#home">← ZenHub</a></p><h1>Custom printing</h1>
+  return `<p style="margin:0 0 8px"><a href="#home">← All shops</a></p><h1>Custom printing</h1>
   <p class="sub">T-shirts, bags, mugs, bottles, files, diaries, pens, ID cards and corporate gift boxes with your logo or event design: DTF print on fabric, UV DTF on hard items, laser engraving on metal and leather. Minimum ${PRINT_MOQ} pieces. Made to order: we buy and print only after you approve the final proof. Payment: 50% advance after you approve, 50% on delivery.</p>
-  ${pr.sent ? `<div class="banner"><b>Request sent.</b> ZenHub will prepare a final proof and price. Check and approve it here: <a href="proof.html?id=${pr.sent}">your approval page</a>. Keep this link.</div>` : ''}
+  ${pr.sent ? `<div class="banner"><b>Request sent.</b> We will prepare a final proof and price. Check and approve it here: <a href="proof.html?id=${pr.sent}">your approval page</a>. Keep this link.</div>` : ''}
   <div class="grid2"><section>
     <div class="chips" role="group" aria-label="Product">${PRINT.map(p => `<button data-pprod="${p.id}" aria-pressed="${p.id === pr.prod}">${esc(p.name)}</button>`).join('')}</div>
     <div class="card"><canvas id="mk" width="600" height="600" style="width:100%;max-width:520px;aspect-ratio:1;touch-action:none;border-radius:12px;display:block;margin:0 auto;cursor:move" aria-label="Mockup preview"></canvas>
@@ -160,12 +161,12 @@ function viewPrint(){
     ${pr.qty && q < PRINT_MOQ ? `<p class="err">Custom printing starts at ${PRINT_MOQ} pieces.</p>` : ''}${pr.by && pr.by < minBy ? `<p class="err">The earliest date is ${dd(minBy)}.</p>` : ''}
     ${fromOrder ? `<p class="note">We'll use the name and number from order ${esc(order.order_no)}.</p>` : `<div class="set"><label>Your name<input id="p_name" autocomplete="name" value="${esc(pr.name)}"></label><label>Mobile number<input id="p_phone" inputmode="numeric" autocomplete="tel" value="${esc(pr.phone)}"></label></div>`}
     <label>Details (sizes, colours, print on both sides, event or company name)<textarea id="p_note" rows="3">${esc(pr.note)}</textarea></label>
-    <ol class="note" style="padding-left:18px;margin:8px 0"><li>Send this request with your design.</li><li>ZenHub sends a final proof and price to your approval page.</li><li>You approve it, or ask for changes.</li><li>Pay 50% advance to start. We order the items, print and deliver.</li><li>Pay the remaining 50% on delivery.</li></ol>
+    <ol class="note" style="padding-left:18px;margin:8px 0"><li>Send this request with your design.</li><li>We send a final proof and price to your approval page.</li><li>You approve it, or ask for changes.</li><li>Pay 50% advance to start. We order the items, print and deliver.</li><li>Pay the remaining 50% on delivery.</li></ol>
     <button class="pri" style="width:100%" ${ok ? '' : 'disabled'}>${busy ? 'Sending…' : 'Send for proof'}</button>
   </form></aside></div>`;
 }
 
-/* ---------- home: all shops + ZenHub ---------- */
+/* ---------- home: all shops + services ---------- */
 function enquiryForm(it){
   const minBy = new Date(Date.now() + it.days * 864e5).toISOString().slice(0, 10), demo = it.cta !== 'Ask for a quote';
   const ok = enqForm.name.trim().length > 1 && /^[6-9]\d{9}$/.test(enqForm.phone) && (!enqForm.by || enqForm.by >= minBy);
@@ -174,11 +175,11 @@ function enquiryForm(it){
     ${demo ? '' : `<div class="set"><label>Quantity<input id="e_qty" value="${esc(enqForm.qty)}" placeholder="e.g. 200"></label><label>Needed by<input id="e_by" type="date" min="${minBy}" value="${esc(enqForm.by)}"></label></div>
     ${enqForm.by && enqForm.by < minBy ? `<p class="err">This takes at least ${it.days} days. The earliest date is ${dd(minBy)}.</p>` : ''}`}
     <label>${it.id === 'check' ? 'Your department or office, and the work that takes the most time' : it.id === 'events' ? 'Your event and what you need' : it.id === 'fees' ? 'Hostel or department, number of students, how fees are collected now' : it.id === 'ai' ? 'What work you want automated' : it.id === 'pc' ? 'Project, software you will run and budget' : 'Details (size, colour, logo, text)'}<textarea id="e_note" rows="3">${esc(enqForm.note)}</textarea></label>
-    <div style="display:flex;gap:8px"><button class="pri" ${ok && !busy ? '' : 'disabled'}>Send to ZenHub</button><button type="button" data-enqclose="1">Close</button></div></form>`;
+    <div style="display:flex;gap:8px"><button class="pri" ${ok && !busy ? '' : 'disabled'}>Send request</button><button type="button" data-enqclose="1">Close</button></div></form>`;
 }
 function viewHome(){
-  return `<h1>ZenHub</h1>
-  <p class="sub">Order from shops near NIT Puducherry, on campus or outside, and get ZenHub's own products and services. No extra charges for customers.</p>
+  return `<h1>All shops</h1>
+  <p class="sub">Order from shops near NIT Puducherry, on campus or outside, and get stationery, custom printing and software services.</p>
   ${zeroFee()}
   <h2>Shops</h2>
   <div class="shops" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
@@ -187,13 +188,14 @@ function viewHome(){
       <h2 style="margin:10px 0 4px">Amora Bakes & Cafe</h2>
       <p class="note" style="margin:0 0 12px">Burgers, fried chicken, momos, desserts, shakes and more. Campus delivery or pickup.</p>
       <b style="color:var(--green)">See menu and order →</b></a>
-    <div class="card" style="border-style:dashed;background:transparent"><h2 style="margin:0 0 4px">Run a shop near NITPY?</h2><p class="note" style="margin:0">Get orders from campus and nearby customers with ZenHub. Talk to ZenHub at <a href="https://www.zenhubenterprises.co.in" target="_blank" rel="noopener">zenhubenterprises.co.in</a>.</p></div>
+    <div class="card" style="border-style:dashed;background:transparent"><h2 style="margin:0 0 4px">Run a shop near NITPY?</h2><p class="note" style="margin:0">Get orders from campus and nearby customers. Talk to the platform owner: <b><a href="tel:+919566854745">9566854745</a></b></p></div>
+    <div class="card" style="border-style:dashed;background:transparent"><h2 style="margin:0 0 4px">Need AI automation for your work?</h2><p class="note" style="margin:0">AI agents, reminders, fee collection and custom software for shops, departments and offices. Call <b><a href="tel:+919566854745">9566854745</a></b></p></div>
   </div>
-  <h2 style="margin-top:32px">From ZenHub</h2>
+  <h2 style="margin-top:32px">Products and services</h2>
   <p class="sub">Products and custom software for departments, hostels, events and offices. Everything is made to order, and bulk orders are welcome.</p>
   <div class="inst">
     <div><p class="perk-k">For NITPY departments, hostels and offices</p>
-      <h2>The app you order food on is ZenHub software. We can build one for your office.</h2>
+      <h2>We built the app you order food on. We can build one for your office.</h2>
       <p class="perk-s">Tell us the job that eats your staff's time: fee collection, payment reminders, registers, event registrations, reports. We'll visit, look at how it's done today and show you what can be automated. Free, and you decide after the demo.</p></div>
     <div class="inst-r"><ul><li>Software made for your process, not a generic app</li><li>Local team in Karaikal, on campus when you need us</li><li>Start small: one office, one month</li></ul>
       <button type="button" class="pri" data-enq="check">Book a free software check</button></div>
@@ -260,30 +262,30 @@ function viewOrder(){
       <p class="err" id="c_err" role="alert">${esc(cs.msg)}</p><p class="note">Order at least ${NOTICE[form.type]} hours before.</p>` : `<label>${out && form.mode === 'pickup' ? 'Pickup time' : 'Delivery time'}<select id="f_slot">${slotList.map(s => `<option ${s === form.slot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>${(shop.delivery_slots || []).length ? `<p class="note">Standard delivery runs every day at ${esc(shop.delivery_slots.map(x => hourText(x.from) + ' – ' + hourText(x.to)).join(' and '))}. Order at least 1 hour before.</p>` : ''}`}${!out && shop.free_delivery_above ? `<p class="note"><b>Free campus delivery on all orders above ${rs(shop.free_delivery_above)}</b>, individual or group.</p>` : ''}
       <label>Note for Amora (optional)<textarea id="f_note" rows="2">${esc(form.note)}</textarea></label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_share" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.share ? 'checked' : ''}> Amora may have my number to contact me about orders</label>
-      <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_opt" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.opt_in ? 'checked' : ''}> Send me offers from campus shops and ZenHub</label>
+      <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_opt" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.opt_in ? 'checked' : ''}> Send me offers from campus shops and services</label>
       <button class="pri" id="sendb" style="width:100%" ${ready ? '' : 'disabled'}>${busy ? 'Sending…' : closed ? 'Send pre-order to Amora' : 'Send order to Amora'}</button>
       ${err ? `<p class="err">${esc(err)}</p>` : ''}
-      <p class="note">Your number stays with ZenHub unless you tick the first box. You can cancel until Amora accepts.</p>
+      <p class="note">Your number stays with the platform team and is not shown to the shop unless you tick the first box. You can cancel until Amora accepts.</p>
     </form>
    </aside>
   </div>`;
 }
 
-/* ---------- tracking + ZenHub perk ---------- */
+/* ---------- tracking + perk ---------- */
 function perkCard(o){
   if (o.status === 'cancelled_by_customer' || o.status === 'cancelled_by_shop') return '';
-  const code = 'ZH' + o.order_no.replace(/\D/g, '');
+  const code = 'PK' + o.order_no.replace(/\D/g, '');
   const head = o.status === 'sent_to_shop' ? 'While Amora confirms your order' : o.status === 'delivered' ? 'Enjoy your food!' : o.status === 'rejected' || o.status === 'expired' ? 'Sorry about this order' : 'Amora is on it';
-  return `<section class="perk" aria-label="Offer from ZenHub">
-    <p class="perk-k">${esc(head)} · From ZenHub</p>
-    <h2>Your order unlocked a ZenHub perk: ${rs(PERK.off)} off</h2>
-    <p class="perk-s">Use it on any ZenHub product or service above ${rs(PERK.above)} in the next ${PERK.days} days. Your code <b class="code">${code}</b> is saved to your number, so there's nothing to remember.</p>
+  return `<section class="perk" aria-label="Offer">
+    <p class="perk-k">${esc(head)}</p>
+    <h2>Your order unlocked a perk: ${rs(PERK.off)} off</h2>
+    <p class="perk-s">Use it on any product or service below, above ${rs(PERK.above)} in the next ${PERK.days} days. Your code <b class="code">${code}</b> is saved to your number, so there's nothing to remember.</p>
     <div class="perk-grid">${ZH_ITEMS.filter(i => !i.hide).map(it => `<div class="perk-i"><b>${esc(it.name)}</b><span>${it.cta === 'Book a demo' ? 'Demo in ' + it.days + ' days' : 'Ready in ' + it.days + '+ days'}</span>
-      ${asked.has(it.id) ? '<span class="perk-ok">Requested. ZenHub will call you.</span>' : it.go ? `<button type="button" data-go="${it.go}">${esc(it.cta)}</button>` : `<button type="button" data-perk="${it.id}" data-code="${code}">${esc(it.cta === 'Ask for a quote' ? 'Get a quote' : it.cta)}</button>`}</div>`).join('')}</div>
-    <p class="perk-s" style="margin-top:14px">Work in a department or office? The app you just ordered on is ZenHub software, and we build custom software too. ${asked.has('check') ? '<b style="color:#4ade80">Free check requested.</b>' : `<button type="button" data-perk="check" data-code="${code}" style="min-height:32px;padding:2px 10px;background:transparent;color:#10E58A;border-color:#10E58A66">Book a free software check</button>`}</p>
+      ${asked.has(it.id) ? '<span class="perk-ok">Requested. We will call you.</span>' : it.go ? `<button type="button" data-go="${it.go}">${esc(it.cta)}</button>` : `<button type="button" data-perk="${it.id}" data-code="${code}">${esc(it.cta === 'Ask for a quote' ? 'Get a quote' : it.cta)}</button>`}</div>`).join('')}</div>
+    <p class="perk-s" style="margin-top:14px">Work in a department or office? We built the app you just ordered on, and we build custom software too. ${asked.has('check') ? '<b style="color:#4ade80">Free check requested.</b>' : `<button type="button" data-perk="check" data-code="${code}" style="min-height:32px;padding:2px 10px;background:transparent;color:#10E58A;border-color:#10E58A66">Book a free software check</button>`}</p>
     <p class="perk-s" style="margin-top:8px">One tap sends your request with the name and number from this order. No forms.</p>
-    <label class="perk-n"><input type="checkbox" data-notify="1" ${o.opt_in ? 'checked' : ''}> Tell me when new shops and offers come to ZenHub near NITPY</label>
-    <p class="perk-s"><a href="#home">See all shops on ZenHub →</a></p>
+    <label class="perk-n"><input type="checkbox" data-notify="1" ${o.opt_in ? 'checked' : ''}> Tell me when new shops and offers come near NITPY</label>
+    <p class="perk-s"><a href="#home">See all shops →</a></p>
   </section>`;
 }
 function payBox(o){
@@ -337,7 +339,7 @@ function viewFind(){
   return `<h1>My order</h1><p class="sub">See your order status, payment and delivery code. No login needed.</p>
   ${l.length ? `<div class="card" style="max-width:520px;margin-bottom:16px"><h2>Orders from this phone</h2>${l.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)"><span><b>${esc(x.no)}</b> <span class="note">${dt(x.at)}</span></span><button class="dk" data-open="${esc(x.id)}">Open</button></div>`).join('')}</div>` : ''}
   <form id="ff" class="card" style="max-width:520px"><h2>Find an order</h2><p class="note">Ordered from another phone, or can't see it above? Enter both details.</p>
-    <label>Order number<input id="ff_no" value="${esc(findForm.no)}" placeholder="e.g. ZH1001" autocomplete="off" required></label>
+    <label>Order number<input id="ff_no" value="${esc(findForm.no)}" placeholder="e.g. ORD1001" autocomplete="off" required></label>
     <label>Mobile number used for the order<input id="ff_phone" type="tel" inputmode="numeric" value="${esc(findForm.phone)}" autocomplete="tel" required></label>
     <button class="pri" style="width:100%">Check my order</button>${findErr ? `<p class="err" role="alert">${esc(findErr)}</p>` : ''}</form>`;
 }
@@ -378,7 +380,7 @@ app.addEventListener('click', async e => {
   else if (d.ccancel) { b.disabled = true; try { await api('cancel', {order_id: order.id}); toast('Order cancelled'); order = null; refresh(); } catch (x) { toast(x.message); b.disabled = false; } }
   else if (d.new) { localStorage.removeItem(LAST); order = null; basket = []; asked = new Set(); location.hash = '#order'; }
   else if (d.perk) { b.disabled = true; const it = ZH_ITEMS.find(i => i.id === d.perk);
-    try { await api('enquiry', {item: it.name, order_id: order.id, perk_code: d.code, source: 'After Amora order ' + order.order_no}); asked.add(it.id); $('app').innerHTML = viewTrack(); toast(`Sent. ZenHub will call you about ${it.name.toLowerCase()}.`); }
+    try { await api('enquiry', {item: it.name, order_id: order.id, perk_code: d.code, source: 'After Amora order ' + order.order_no}); asked.add(it.id); $('app').innerHTML = viewTrack(); toast(`Sent. We will call you about ${it.name.toLowerCase()}.`); }
     catch (x) { toast(x.message); b.disabled = false; } }
   else if (d.go) { if (route() === 'track' && order) pr.order = order.id; location.hash = d.go; scrollTo(0, 0); }
   else if (d.pprod) { pr.prod = d.pprod; const P = PRINT.find(p => p.id === pr.prod); if (!P.colours.includes(pr.colour)) pr.colour = P.colours[0]; render(); }
@@ -459,7 +461,7 @@ app.addEventListener('submit', async e => {
         logo: pr.logo, mockup: (drawMock(true), $('mk').toDataURL('image/jpeg', 0.85)), source: fromOrder ? 'Custom print after Amora order ' + order.order_no : 'Custom print page',
         ...(fromOrder ? {order_id: order.id} : {name: pr.name.trim(), phone: pr.phone})});
       pr.sent = r.id; try { localStorage.setItem('zh-designs', JSON.stringify([r.id, ...JSON.parse(localStorage.getItem('zh-designs') || '[]')].slice(0, 10))); } catch {}
-      toast('Sent. ZenHub will send your proof.'); scrollTo(0, 0); }
+      toast('Sent. We will send your proof.'); scrollTo(0, 0); }
     catch (x) { toast(x.message); }
     busy = false; render();
   } else if (e.target.id === 'qf') {
@@ -468,14 +470,14 @@ app.addEventListener('submit', async e => {
     const note = (lines.map(l => `${l.q} x ${l.s.name} @ ${l.s.price}`).join('; ') + ` | Total Rs ${sum}` + (qform.note.trim() ? ' | ' + qform.note.trim() : '')).slice(0, 800);
     busy = true; redraw();
     try { await api('enquiry', {item: 'Stationery order', qty: String(lines.reduce((a, l) => a + l.q, 0)) + ' pcs', note, source: track ? 'Stationery after Amora order ' + order.order_no : 'Stationery, main page',
-        ...(track ? {order_id: order.id, perk_code: sum >= PERK.above ? 'ZH' + order.order_no.replace(/\D/g, '') : null} : {name: qform.name.trim(), phone: qform.phone})});
-      quote = {}; qform.note = ''; qsent = true; toast('Sent. ZenHub will call you to confirm your stationery.'); }
+        ...(track ? {order_id: order.id, perk_code: sum >= PERK.above ? 'PK' + order.order_no.replace(/\D/g, '') : null} : {name: qform.name.trim(), phone: qform.phone})});
+      quote = {}; qform.note = ''; qsent = true; toast('Sent. We will call you to confirm your stationery.'); }
     catch (x) { toast(x.message); }
     busy = false; redraw();
   } else if (e.target.id === 'eqf') {
     const it = ZH_ITEMS.find(i => i.id === enq); busy = true; render();
     try { await api('enquiry', {item: it.name, name: enqForm.name.trim(), phone: enqForm.phone, qty: enqForm.qty, needed_by: enqForm.by || null, note: enqForm.note, source: 'Main page'});
-      toast(`Sent. ZenHub will call you about ${it.name.toLowerCase()}.`); enq = null; enqForm = {name:'', phone:'', qty:'', by:'', note:''}; }
+      toast(`Sent. We will call you about ${it.name.toLowerCase()}.`); enq = null; enqForm = {name:'', phone:'', qty:'', by:'', note:''}; }
     catch (x) { toast(x.message); }
     busy = false; render();
   }
