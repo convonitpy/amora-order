@@ -20,7 +20,7 @@
 <main class="wrap" id="app"><p>Loading…</p></main>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="common.js?v=10"></script>
+<script src="common.js?v=11"></script>
 <script>
 {
 const sb = supabase.createClient(SB, ANON);
@@ -109,7 +109,7 @@ function payLine(o){
 function acts(o, btn){
   if (o.status === 'sent_to_shop') return btn('accepted', 'Accept', 'dk') + btn('rejected', 'Reject', 'bad');
   if (o.status === 'accepted' && unpaid(o)) return (o.pay_status === 'claimed' ? `<button class="dk" data-paid="${o.id}">Payment received</button>` : '') + btn('cancelled_by_shop', 'Cancel', 'bad');
-  const arrive = o.fulfilment !== 'pickup' && !o.arrived_at ? `<button data-arrive="${o.id}">I'm at the ${/security/i.test(o.delivery_spot || '') ? 'entrance' : 'drop point'}</button>` : '';
+  const arrive = o.fulfilment !== 'pickup' && !o.arrived_at ? `<button data-arrive="${o.id}">I'm at the ${/security/i.test(o.delivery_spot || '') ? 'entrance' : isDoor(o.delivery_spot) ? 'door' : 'drop point'}</button>` : '';
   if (o.status === 'accepted') return btn('ready', 'Mark ready', 'dk') + arrive + btn('cancelled_by_shop', 'Cancel', 'bad');
   if (o.status === 'ready') return arrive;
   return '';
@@ -131,7 +131,7 @@ function card(o){
   return `<article class="card ord">
     <header><b>${esc(o.order_no)}</b><span class="pill ${o.status === 'delivered' ? 'ok' : ['rejected','expired','cancelled_by_customer','cancelled_by_shop'].includes(o.status) ? 'bad' : ''}">${esc(LABEL[o.status] || o.status)}</span></header>
     <div><span class="pill">${where}</span>${o.open_from ? ' <span class="pill">Pre-order</span>' : ''} <b>${esc(TYPE[o.order_type] || '')}</b> · ${esc(o.first_name)} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</div>
-    ${o.fulfilment === 'home_delivery' ? (o.address ? `<div class="note">Deliver to: ${esc(o.address)}${o.landmark ? ', ' + esc(o.landmark) : ''}, ${esc(o.pin)}</div>` : o.status === 'sent_to_shop' ? '<div class="note">Full address shows after you accept.</div>' : '') : ''}
+    ${o.fulfilment === 'home_delivery' || isDoor(o.delivery_spot) ? (o.address ? `<div><b>Deliver to: ${esc([o.address, o.landmark, o.pin].filter(Boolean).join(', '))}</b></div>` : o.status === 'sent_to_shop' ? '<div class="note">Full address shows after you accept.</div>' : '') : ''}
     ${dropNote(o) ? `<div class="note">Drop point contact: ${esc(dropNote(o))}</div>` : ''}
     <ul>${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} ${esc(i.variant)}</li>`).join('')}</ul>
     ${o.note ? `<div class="note">Note: ${esc(o.note)}</div>` : ''}

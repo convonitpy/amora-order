@@ -59,6 +59,7 @@ function slots(s){
 }
 /* where an order can be left: a security desk, or a shop counter where there is no security */
 const dropDesk = spot => /security/i.test(spot || '') ? 'security desk' : /shop counter/i.test(spot || '') ? 'shop counter' : '';
+const isDoor = spot => /door delivery/i.test(spot || '');
 const spotName = spot => String(spot || '').replace(/\s*\((security desk|shop counter)\)/i, ', $1');
 function spotGroups(list){ const g = [['Hostels', /hostel/i], ['Departments and blocks', /block|library/i], ['Other places', /./]], used = new Set(); return g.map(([k, r]) => [k, list.filter(s => !used.has(s) && r.test(s) && used.add(s))]).filter(x => x[1].length); }
 

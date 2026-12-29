@@ -29,14 +29,14 @@
 <main class="wrap" id="app"><p class="loading">Loading the menu…</p></main>
 <footer class="wrap" style="padding:28px 16px 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin-top:32px">© 2027 ZenHub. Developed by <a href="https://www.zenhubenterprises.co.in" target="_blank" rel="noopener">ZenHub</a>. Food is prepared, delivered and billed by the shop.</footer>
 <div class="toast" id="toast" role="status"></div>
-<script src="common.js?v=10"></script>
+<script src="common.js?v=11"></script>
 <script>
 {
 const SRC = new URLSearchParams(location.search).get('src') || 'direct';
 const LAST = 'zh-last-order';
 const arrivedSeen = new Set();
 let shop = null, open = true, products = [], cat = 'All', basket = [], pick = {}, order = null, poll = 0, busy = false, err = '';
-let form = {type:'regular', loc:'campus', mode:'pickup', address:'', landmark:'', pin:'', name:'', phone:'', spot:'', slot:'', cdate:'', ctime:'', note:'', opt_in:false, share:false};
+let form = {type:'regular', loc:'campus', mode:'pickup', address:'', landmark:'', pin:'', name:'', phone:'', spot:'', slot:'', quarters:'', cdate:'', ctime:'', note:'', opt_in:false, share:false};
 let pr = {prod:'tshirt', colour:'#ffffff', img:null, logo:'', logoName:'', x:0.5, y:0.45, scale:70, text:'', qty:'', by:'', name:'', phone:'', note:'', order:null, sent:null};
 let stock = [], scat = 'All', quote = {}, qform = {name:'', phone:'', note:''}, qsent = false;
 let enq = null, enqForm = {name:'', phone:'', qty:'', by:'', note:''}, asked = new Set();
@@ -218,7 +218,7 @@ function viewOrder(){
   const slotList = slots(shop); if (!slotList.includes(form.slot)) form.slot = slotList[0];
   const closed = !openAt(shop, nowMin());
   const belowMin = out && basket.length && t < (shop.min_order_outside || 0);
-  const placeOk = out ? (form.mode === 'pickup' || (area && form.address.trim().length >= 8)) : !!form.spot;
+  const placeOk = out ? (form.mode === 'pickup' || (area && form.address.trim().length >= 8)) : !!form.spot && (!isDoor(form.spot) || form.quarters.trim().length >= 2);
   const custom = form.type in NOTICE, cs = custom ? customState() : {ok: true};
   readyBase = open && !busy && basket.length && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin;
   const ready = readyBase && cs.ok;
@@ -246,7 +246,7 @@ function viewOrder(){
       <label>Mobile number<input id="f_phone" inputmode="numeric" autocomplete="tel" value="${esc(form.phone)}" required></label>
       <span class="note">Where are you?</span>
       <div class="types"><label><input type="radio" name="loc" value="campus" ${!out ? 'checked' : ''}> Inside NITPY campus</label><label><input type="radio" name="loc" value="outside" ${out ? 'checked' : ''}> Outside campus</label></div>
-      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${spotGroups(shop.delivery_spots || []).map(([g, l]) => `<optgroup label="${g}">${l.map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</optgroup>`).join('')}</select></label>${dropDesk(form.spot) ? `<p class="note">Amora hands over your order at the ${dropDesk(form.spot)} here. Keep this page open: it tells you when your order arrives. If you haven't already paid by UPI, pay Amora's delivery person when you collect it.</p>` : ''}`
+      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${spotGroups(shop.delivery_spots || []).map(([g, l]) => `<optgroup label="${g}">${l.map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</optgroup>`).join('')}</select></label>${isDoor(form.spot) ? `<label>Quarters or flat number<input id="f_quarters" value="${esc(form.quarters)}" maxlength="80" autocomplete="off" placeholder="e.g. B-12, 2nd floor" required></label><p class="note">Amora delivers to your door. They see this number only after accepting your order.</p>` : ''}${dropDesk(form.spot) ? `<p class="note">Amora hands over your order at the ${dropDesk(form.spot)} here. Keep this page open: it tells you when your order arrives. If you haven't already paid by UPI, pay Amora's delivery person when you collect it.</p>` : ''}`
       : `${areas.length ? `<div class="types"><label><input type="radio" name="mode" value="pickup" ${form.mode === 'pickup' ? 'checked' : ''}> Pick up from shop</label><label><input type="radio" name="mode" value="delivery" ${del ? 'checked' : ''}> Home delivery</label></div>` : ''}
         ${del ? `<label>PIN code<input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" value="${esc(form.pin)}"></label>
           ${pinOk && !area ? `<p class="err">Amora doesn't deliver to ${esc(form.pin)} yet. Please choose pickup.</p>` : ''}
@@ -319,7 +319,7 @@ function viewTrack(){
     <p class="note">${esc(TYPE[o.order_type] || '')} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</p>
     ${payBox(o)}
     ${alertBox(o)}
-    ${o.delivery_code && ['accepted', 'ready'].includes(o.status) && (!o.pay_first || o.pay_status === 'received') ? `<div class="banner" style="margin:12px 0">${o.arrived_at ? `<b>Your order is at ${esc(spotName(o.delivery_spot))} now.</b> Please come and collect it.<br>` : ''}Delivery code: <b style="font-size:1.6em;letter-spacing:.2em">${esc(o.delivery_code)}</b><br><span class="note">Tell this code to Amora's delivery person only when you get your order.</span></div>` : ''}
+    ${o.delivery_code && ['accepted', 'ready'].includes(o.status) && (!o.pay_first || o.pay_status === 'received') ? `<div class="banner" style="margin:12px 0">${o.arrived_at ? `${isDoor(o.delivery_spot) ? '<b>Amora is at your door now.</b>' : `<b>Your order is at ${esc(spotName(o.delivery_spot))} now.</b> Please come and collect it.`}<br>` : ''}Delivery code: <b style="font-size:1.6em;letter-spacing:.2em">${esc(o.delivery_code)}</b><br><span class="note">Tell this code to Amora's delivery person only when you get your order.</span></div>` : ''}
     <div class="tools">${o.status === 'sent_to_shop' || (o.status === 'accepted' && o.pay_status === 'due') ? '<button class="bad" data-ccancel="1">Cancel order</button>' : ''}<button data-new="1">Place another order</button></div>
   </div>
   ${perkCard(o)}
@@ -425,7 +425,7 @@ app.addEventListener('input', e => {
   if (qm) { qform[qm] = t.id === 'q_phone' ? t.value.replace(/\D/g, '').slice(0, 10) : t.value; if (t.id === 'q_phone') t.value = qform.phone; if (t.id !== 'q_note') render(); return; }
   const em = {e_name:'name', e_phone:'phone', e_qty:'qty', e_by:'by', e_note:'note'}[t.id];
   if (em) { enqForm[em] = t.id === 'e_phone' ? t.value.replace(/\D/g, '').slice(0, 10) : t.value; if (t.id === 'e_phone') t.value = enqForm.phone; if (t.id !== 'e_note') render(); return; }
-  const m = {f_name:'name', f_phone:'phone', f_note:'note', f_pin:'pin', f_address:'address', f_landmark:'landmark'}[t.id];
+  const m = {f_name:'name', f_phone:'phone', f_note:'note', f_quarters:'quarters', f_pin:'pin', f_address:'address', f_landmark:'landmark'}[t.id];
   if (m) { form[m] = t.id === 'f_phone' ? t.value.replace(/\D/g, '').slice(0, 10) : t.id === 'f_pin' ? t.value.replace(/\D/g, '').slice(0, 6) : t.value; if (t.id === 'f_phone') t.value = form.phone; if (t.id === 'f_pin') t.value = form.pin; err = ''; if (t.id !== 'f_note') render(); }
 });
 app.addEventListener('submit', async e => {
@@ -447,7 +447,7 @@ app.addEventListener('submit', async e => {
       const r = await api('create', {shop: SHOP, items: basket.map(l => ({product_id: l.id, variant: l.v, qty: l.qty})), name: form.name.trim(), phone: form.phone,
         type: form.type, spot: out ? null : form.spot, slot: cs ? cs.text : form.slot, note: form.note, opt_in: form.opt_in, share_contact: form.share,
         location: form.loc, fulfilment: out ? (form.mode === 'delivery' ? 'home_delivery' : 'pickup') : 'campus_delivery',
-        address: form.address, landmark: form.landmark, pin: form.pin || null, src: SRC});
+        address: !out && isDoor(form.spot) ? form.quarters.trim() : form.address, landmark: form.landmark, pin: form.pin || null, src: SRC});
       localStorage.setItem(LAST, r.order_id); basket = []; order = null; busy = false; location.hash = '#track';
       if (pushCan() && Notification.permission === 'granted') customerAlerts(r.order_id).then(() => { if (order) redraw(); }).catch(() => {});
     } catch (x) { busy = false; err = x.message;
