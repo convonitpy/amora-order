@@ -6,6 +6,7 @@
 <title>Order from Amora Bakes & Cafe | ZenHub</title>
 <meta name="description" content="Order from Amora Bakes & Cafe on NIT Puducherry campus or nearby. Run by ZenHub.">
 <link rel="icon" href="zenhub-logo.webp">
+<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="site.css">
@@ -13,6 +14,9 @@
 .item .pic{display:block;width:calc(100% + 32px);margin:-16px -16px 4px;height:190px;object-fit:contain;border-radius:16px 16px 0 0;background:#fff}
 .err{color:var(--red);font-size:14px;margin:6px 0 0}
 .loading{padding:40px 0;color:var(--mute)}
+.zero{display:flex;gap:14px;align-items:center;background:#0a0a0a;color:#fff;border-radius:16px;padding:14px 18px;margin:0 0 16px}
+.zero b{flex:none;font-size:30px;line-height:1;color:#10E58A;white-space:nowrap}
+.zero span{font-size:15px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -25,7 +29,7 @@
 <main class="wrap" id="app"><p class="loading">Loading the menu…</p></main>
 <footer class="wrap" style="padding:28px 16px 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin-top:32px">© 2027 ZenHub. Developed by <a href="https://www.zenhubenterprises.co.in" target="_blank" rel="noopener">ZenHub</a>. Food is prepared, delivered and billed by the shop.</footer>
 <div class="toast" id="toast" role="status"></div>
-<script src="common.js?v=8"></script>
+<script src="common.js?v=9"></script>
 <script>
 {
 const SRC = new URLSearchParams(location.search).get('src') || 'direct';
@@ -39,6 +43,15 @@ let enq = null, enqForm = {name:'', phone:'', qty:'', by:'', note:''}, asked = n
 
 const imgUrl = f => '/img/' + encodeURIComponent(f) + '.jpg';
 const imgZ = f => /^https:\/\//.test(f) ? f : '/img/zh/' + encodeURIComponent(f);
+const zeroFee = () => `<div class="zero"><b>₹0</b><span><strong>No platform fee for customers.</strong><br>You pay the shop only for your food. ZenHub adds nothing.</span></div>`;
+let alertsFor = localStorage.getItem('zh-alerts') || '';
+async function customerAlerts(id){ await pushOn({order_id: id}); alertsFor = id; localStorage.setItem('zh-alerts', id); }
+function alertBox(o){
+  if (!['sent_to_shop', 'accepted', 'ready'].includes(o.status)) return '';
+  if (alertsFor === o.id) return '<p class="note">Alerts are on for this order. You can close this page.</p>';
+  if (!pushCan()) return isIphone() ? '<p class="note">On iPhone, please keep this page open to see updates.</p>' : '';
+  return '<div class="banner" style="margin:12px 0"><b>Get a phone alert when Amora replies.</b> You can then close this page.<br><button class="dk" data-alert="1" style="margin-top:8px">Turn on alerts</button></div>';
+}
 const prod = id => products.find(p => p.id === id);
 const total = () => basket.reduce((a, l) => a + prod(l.id).variants[l.v].price * l.qty, 0);
 const areaOf = pin => (shop.delivery_areas || []).find(a => a.pin === pin);
@@ -47,7 +60,7 @@ function charge(t){ if (form.loc !== 'outside' || form.mode !== 'delivery') retu
 async function load(){
   const [s] = await rest(`shops?slug=eq.${SHOP}&select=id,name,free_delivery_above,delivery_spots,pickup_address,min_order_outside,delivery_areas,opens_at,closes_at`);
   shop = s;
-  products = await rest(`products?shop_id=eq.${s.id}&active=eq.true&select=id,category,name,description,variants,image&order=sort`);
+  products = await rest(`products?shop_id=eq.${s.id}&active=eq.true&select=id,category,name,description,variants,image,sold_out&order=sort`);
   const o = await rest('rpc/shop_open', {method:'POST', body: JSON.stringify({p_slug: SHOP})}).catch(() => [{open:true}]);
   open = !o?.[0] || o[0].open !== false;
   stock = await rest('catalogue?active=eq.true&select=id,category,name,description,pack,price,image,min_qty,lead_days&order=sort').catch(() => []);
@@ -154,6 +167,7 @@ function enquiryForm(it){
 function viewHome(){
   return `<h1>ZenHub</h1>
   <p class="sub">Order from shops near NIT Puducherry, on campus or outside, and get ZenHub's own products and services. No extra charges for customers.</p>
+  ${zeroFee()}
   <h2>Shops</h2>
   <div class="shops" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
     <a class="card" href="#order" style="text-decoration:none;color:inherit;display:block">
@@ -195,7 +209,8 @@ function viewOrder(){
   const placeOk = out ? (form.mode === 'pickup' || (area && form.address.trim().length >= 8)) : !!form.spot;
   const ready = open && !busy && basket.length && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin;
   return `<p style="margin:0 0 8px"><a href="#home">← All shops</a></p><h1>Order from Amora</h1>
-  <p class="sub">Pick your items and send the order. No ZenHub charges: you pay Amora directly for the food.</p>
+  <p class="sub">Pick your items and send the order. </p>
+  ${zeroFee()}
   ${open ? '' : `<div class="banner hold"><b>Amora isn't taking online orders right now.</b> You can still look at the menu. Please check back soon.</div>`}
   ${open && shop.opens_at ? (closed ? `<div class="banner warn"><b>Amora is closed now. You can still pre-order.</b> They reply after they open on ${esc(opensText(shop))}. Open this page again then to see their answer and pay if asked.</div>` : `<p class="note">Open today until ${esc(hourText(shop.closes_at))}.</p>`) : ''}
   <div class="grid2">
@@ -203,7 +218,7 @@ function viewOrder(){
     <div class="chips" role="group" aria-label="Categories">${cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}</button>`).join('')}</div>
     <div class="items">${list.map(p => `<div class="card item">${p.image ? `<img class="pic" src="${imgUrl(p.image)}" alt="${esc(p.name)}" loading="lazy" width="520" height="390">` : ''}<b>${esc(p.name)}</b><p>${esc(p.description || '')}</p>
       <div class="row">${p.variants.length > 1 ? `<select data-var="${p.id}" aria-label="Size">${p.variants.map((v, i) => `<option value="${i}" ${(pick[p.id] | 0) === i ? 'selected' : ''}>${esc(v.label)} · ${rs(v.price)}</option>`).join('')}</select>` : `<span class="price" style="flex:1">${rs(p.variants[0].price)}</span>`}
-      <button class="dk" data-add="${p.id}" ${open ? '' : 'disabled'}>Add</button></div></div>`).join('')}</div>
+      <button class="dk" data-add="${p.id}" ${open && !p.sold_out ? '' : 'disabled'}>${p.sold_out ? 'Sold out' : 'Add'}</button></div></div>`).join('')}</div>
    </section>
    <aside class="card sticky">
     <h2>Your basket</h2>
@@ -286,6 +301,7 @@ function viewTrack(){
     <div class="sum">${Number(o.delivery_charge) ? `<span>Delivery</span><span>${rs(o.delivery_charge)}</span>` : ''}<span>${o.pay_first ? (o.pay_status === 'received' ? 'Paid to Amora' : 'Pay Amora after they accept') : pickup ? 'Pay Amora at pickup' : 'Pay Amora on delivery'}</span><span class="price">${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</span></div>
     <p class="note">${esc(TYPE[o.order_type] || '')} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</p>
     ${payBox(o)}
+    ${alertBox(o)}
     ${o.delivery_code && ['accepted', 'ready'].includes(o.status) && (!o.pay_first || o.pay_status === 'received') ? `<div class="banner" style="margin:12px 0">${o.arrived_at ? `<b>Your order is at ${esc(o.delivery_spot.replace(/\s*\(security desk\)/i, ', security desk'))} now.</b> Please come and collect it.<br>` : ''}Delivery code: <b style="font-size:1.6em;letter-spacing:.2em">${esc(o.delivery_code)}</b><br><span class="note">Tell this code to Amora's delivery person only when you get your order.</span></div>` : ''}
     <div class="tools">${o.status === 'sent_to_shop' || (o.status === 'accepted' && o.pay_status === 'due') ? '<button class="bad" data-ccancel="1">Cancel order</button>' : ''}<button data-new="1">Place another order</button></div>
   </div>
@@ -326,6 +342,7 @@ app.addEventListener('click', async e => {
   else if (d.add) { const v = pick[d.add] | 0, l = basket.find(l => l.id === d.add && l.v === v); l ? l.qty++ : basket.push({id: d.add, v, qty: 1}); render(); toast('Added to basket'); }
   else if (d.inc) { basket[d.inc].qty++; render(); }
   else if (d.dec) { if (--basket[d.dec].qty < 1) basket.splice(d.dec, 1); render(); }
+  else if (d.alert) { b.disabled = true; try { await customerAlerts(order.id); toast('Alerts are on for this order'); redraw(); } catch (x) { toast(x.message); b.disabled = false; } }
   else if (d.ccancel) { b.disabled = true; try { await api('cancel', {order_id: order.id}); toast('Order cancelled'); order = null; refresh(); } catch (x) { toast(x.message); b.disabled = false; } }
   else if (d.new) { localStorage.removeItem(LAST); order = null; basket = []; asked = new Set(); location.hash = '#order'; }
   else if (d.perk) { b.disabled = true; const it = ZH_ITEMS.find(i => i.id === d.perk);
@@ -392,7 +409,10 @@ app.addEventListener('submit', async e => {
         location: form.loc, fulfilment: out ? (form.mode === 'delivery' ? 'home_delivery' : 'pickup') : 'campus_delivery',
         address: form.address, landmark: form.landmark, pin: form.pin || null, src: SRC});
       localStorage.setItem(LAST, r.order_id); basket = []; order = null; busy = false; location.hash = '#track';
-    } catch (x) { busy = false; err = x.message; render(); }
+      if (pushCan() && Notification.permission === 'granted') customerAlerts(r.order_id).then(() => { if (order) redraw(); }).catch(() => {});
+    } catch (x) { busy = false; err = x.message;
+      if (/no longer available/.test(x.message)) { await load().catch(() => {}); const n = basket.length; basket = basket.filter(l => prod(l.id) && !prod(l.id).sold_out); if (basket.length < n) err = 'An item in your basket just sold out, so we removed it. Please check your basket and send again.'; }
+      render(); }
   } else if (e.target.id === 'pf') {
     const fromOrder = pr.order && order && order.id === pr.order; busy = true; render();
     try { const r = await api('design', {product: pr.prod, colour: pr.colour, text: pr.text, qty: Number(pr.qty), needed_by: pr.by || null, note: pr.note,

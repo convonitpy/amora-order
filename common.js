@@ -70,3 +70,22 @@ const PRINT = [
   {id:'laptop', name:'Laptop / gadget', method:'UV DTF', days:3, colours:['#9ca3af','#111111']},
   {id:'badge', name:'Event ID card / badge', method:'UV DTF', days:3, colours:['#ffffff','#1f3b73']},
   {id:'giftbox', name:'Corporate gift box', method:'UV DTF or laser engraving, by item', days:10, colours:['#111111','#ffffff','#7c2d12']}];
+
+/* ---------- phone alerts (web push) ---------- */
+const PUSH = SB + '/functions/v1/push-alerts';
+const pushCan = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function pushSub(){
+  await navigator.serviceWorker.register('/sw.js'); const reg = await navigator.serviceWorker.ready, old = await reg.pushManager.getSubscription(); if (old) return old;
+  const r = await fetch(PUSH + '/key'), {key} = await r.json(); if (!r.ok || !key) throw new Error("Couldn't turn on alerts. Please try again.");
+  return reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))});
+}
+/* must be called from a tap the first time, because the browser asks for permission */
+async function pushOn(body, token){
+  if (!pushCan()) throw new Error("This browser can't show alerts");
+  if (await Notification.requestPermission() !== 'granted') throw new Error('Alerts are blocked. Allow notifications for this site in your browser settings.');
+  const s = await pushSub().catch(() => { throw new Error("Couldn't turn on alerts. Please try again."); });
+  const r = await fetch(PUSH + '/sub', {method: 'POST', headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {})}, body: JSON.stringify({...body, sub: s.toJSON()})});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Couldn't turn on alerts");
+}
+async function pushOff(kind){ try { const s = await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription(); if (s) await fetch(PUSH + '/unsub', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({endpoint: s.endpoint, kind})}); } catch {} }

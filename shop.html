@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Amora orders | ZenHub</title>
 <link rel="icon" href="zenhub-logo.webp">
+<link rel="manifest" href="shop.webmanifest"><link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="site.css">
@@ -19,12 +20,24 @@
 <main class="wrap" id="app"><p>Loading…</p></main>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="common.js?v=8"></script>
+<script src="common.js?v=9"></script>
 <script>
 {
 const sb = supabase.createClient(SB, ANON);
 const PRICE = {growth: 1500, pro: 2500}, PLAN = {free: 'Free', growth: 'Growth', pro: 'Pro'};
 let lastId = '', me = null, st = null, orders = [], contacts = [], ledger = [], err = '', poll = 0, seen = new Set(), first = true;
+let menu = [], menuOpen = false, phoneOn = false;
+async function phoneAlerts(){ const {data: {session}} = await sb.auth.getSession(); await pushOn({}, session.access_token); phoneOn = true; }
+function alertRow(){
+  if (phoneOn) return '<p class="note">Phone alerts are on. This phone gets new orders even when the page is closed.</p>';
+  if (!pushCan()) return isIphone() ? '<div class="banner warn"><b>For phone alerts on iPhone:</b> tap Share, then Add to Home Screen. Open Amora orders from there, log in, and turn on alerts.</div>' : '<div class="banner warn">This browser can\'t show phone alerts. Please use Chrome.</div>';
+  return '<div class="banner warn"><b>Phone alerts are off.</b> Turn them on to get new orders even when this page is closed. <button class="dk" data-phone="1">Turn on phone alerts</button></div>';
+}
+function menuBox(){
+  const out = menu.filter(p => p.sold_out).length;
+  return `<details class="card" id="mb" style="margin:12px 0" ${menuOpen ? 'open' : ''}><summary style="cursor:pointer;min-height:32px"><b>Sold-out items${out ? `: ${out} now` : ''}</b></summary><p class="note">Mark an item sold out and customers can't order it. It stays off until you switch it back on.</p>
+    ${menu.map(p => `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(p.name)} <span class="note">${esc(p.category)}</span></span><button class="${p.sold_out ? 'dk' : ''}" data-stock="${p.id}" style="flex:none">${p.sold_out ? 'Back in stock' : 'Sold out'}</button></div>`).join('')}</details>`;
+}
 let ac = null, wake = null;
 const soundOn = () => ac && ac.state === 'running';
 async function enableSound(){ try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); await ac.resume(); } catch {} keepAwake(); }
@@ -48,13 +61,15 @@ async function boot(){
   if (me) await loadAll(); render();
 }
 async function loadAll(){
-  const [s, o, c, l] = await Promise.all([
+  const [s, o, c, l, p] = await Promise.all([
     sb.from('my_shop').select('*').limit(1).maybeSingle(),
     sb.from('shop_orders').select('*').order('created_at', {ascending: false}).limit(80),
     sb.from('shop_contacts').select('*'),
-    sb.from('credit_ledger').select('*').order('created_at', {ascending: false}).limit(20)]);
+    sb.from('credit_ledger').select('*').order('created_at', {ascending: false}).limit(20),
+    sb.from('products').select('id,shop_id,name,category,sold_out').eq('active', true).order('sort')]);
   if (s.error || !s.data) { err = 'This login is not linked to a shop. Please contact ZenHub.'; st = null; return; }
-  st = s.data; orders = o.data || []; contacts = c.data || []; ledger = l.data || [];
+  st = s.data; orders = o.data || []; contacts = c.data || []; ledger = l.data || []; menu = (p.data || []).filter(x => x.shop_id === st.id);
+  if (first && pushCan() && Notification.permission === 'granted') await phoneAlerts().catch(() => {});
   const fresh = orders.filter(x => x.status === 'sent_to_shop' && !seen.has(x.id));
   if (!first && fresh.length) { toast(`${fresh.length} new order${fresh.length > 1 ? 's' : ''}!`); }
   alertNew(first ? [] : fresh);
@@ -132,6 +147,8 @@ function viewDash(){
   <p class="sub">New orders appear here by themselves. Customer phone numbers stay with ZenHub${st.contacts ? ', except for customers who agreed to share them (below)' : ''}.</p>
   ${banner()}
   ${soundOn() ? '<p class="note">Order sound is on. Keep this screen open to hear new orders.</p>' : '<div class="banner warn"><b>Order sound is off.</b> Tap once so this screen rings for new orders. <button class="dk" data-sound="1">Turn on sound</button></div>'}
+  ${alertRow()}
+  ${menuBox()}
   <form id="hf" class="card set" style="margin:12px 0"><div style="flex-basis:100%"><b>Service hours: ${st.opens_at ? `${hourText(st.opens_at)} to ${hourText(st.closes_at)}` : 'not set (always open)'}</b><p class="note" style="margin:4px 0 0">Orders outside these hours come in as pre-orders. Your reply time starts when you open.</p></div><label>Opens<input type="time" name="o" value="${esc((st.opens_at || '').slice(0, 5))}"></label><label>Closes<input type="time" name="c" value="${esc((st.closes_at || '').slice(0, 5))}"></label><button class="dk">Save hours</button></form>
   <div class="cols">
     ${col('New', orders.filter(o => o.status === 'sent_to_shop'))}
@@ -158,20 +175,25 @@ function render(){
 }
 
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-logout],[data-move],[data-plan],[data-paid],[data-arrive],[data-security],[data-sound]'); if (!b) return; const d = b.dataset;
+  const b = e.target.closest('[data-logout],[data-move],[data-plan],[data-paid],[data-arrive],[data-security],[data-sound],[data-phone],[data-stock]'); if (!b) return; const d = b.dataset;
+  if (d.phone) { b.disabled = true; try { await phoneAlerts(); toast('Phone alerts are on'); } catch (x) { toast(x.message); } render(); return; }
+  if (d.stock) { const p = menu.find(x => x.id === d.stock); b.disabled = true; menuOpen = true;
+    const {data, error} = await sb.from('products').update({sold_out: !p.sold_out}).eq('id', p.id).select('id');
+    if (error || !data?.length) toast("Couldn't update the item"); else { p.sold_out = !p.sold_out; toast(p.sold_out ? `${p.name} is sold out` : `${p.name} is back`); } const y = scrollY; render(); scrollTo(0, y); return; }
   if (d.sound) { await enableSound(); ring(); toast(soundOn() ? 'Sound is on. You should hear a test ring.' : "This browser blocked the sound"); render(); return; }
   if (d.paid || d.arrive || d.security) { b.disabled = true;
     if (d.security && !confirm('Mark this order delivered without the code? Do this only if you left it with the security desk.')) { b.disabled = false; return; }
     const {error} = d.paid ? await sb.rpc('staff_payment_received', {p_order: d.paid}) : d.arrive ? await sb.rpc('staff_arrived', {p_order: d.arrive}) : await sb.rpc('staff_deliver', {p_order: d.security, p_code: null, p_left_at_security: true});
     toast(error ? (/payment_pending/.test(error.message) ? 'Wait until the payment is confirmed' : "Couldn't update the order") : d.paid ? 'Payment confirmed. Start preparing.' : d.arrive ? 'Customer told you are at the entrance' : 'Marked delivered');
     await loadAll(); render(); return; }
-  if (d.logout) { e.preventDefault(); await sb.auth.signOut(); me = null; st = null; render(); return; }
+  if (d.logout) { e.preventDefault(); await pushOff('shop'); phoneOn = false; await sb.auth.signOut(); me = null; st = null; render(); return; }
   if (d.move) { b.disabled = true; const {error} = await sb.rpc('staff_update_order', {p_order: d.move, p_to: d.to});
     if (error) toast(/upgrade|hold/.test(error.message) ? 'Choose Growth or Pro to accept this order' : "Couldn't update the order"); else toast(LABEL[d.to] || 'Updated');
     await loadAll(); render(); }
   if (d.plan) { if (!confirm(`Change your plan to ${PLAN[d.plan]}?`)) return; const {error} = await sb.rpc('change_plan', {p_shop: st.id, p_plan: d.plan});
     toast(error ? (error.message.includes('credit') ? 'Not enough credits. Please buy credits from ZenHub.' : "Couldn't change the plan") : `You're now on ${PLAN[d.plan]}`); await loadAll(); render(); }
 });
+document.addEventListener('toggle', e => { if (e.target.id === 'mb') menuOpen = e.target.open; }, true);
 document.addEventListener('submit', async e => {
   e.preventDefault(); err = '';
   if (e.target.dataset.code) { const f = e.target, btn = f.querySelector('button'); btn.disabled = true;
