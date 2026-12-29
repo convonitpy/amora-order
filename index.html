@@ -36,7 +36,7 @@ const SRC = new URLSearchParams(location.search).get('src') || 'direct';
 const LAST = 'zh-last-order';
 const arrivedSeen = new Set();
 let shop = null, open = true, products = [], cat = 'All', basket = [], pick = {}, order = null, poll = 0, busy = false, err = '';
-let form = {type:'regular', loc:'campus', mode:'pickup', address:'', landmark:'', pin:'', name:'', phone:'', spot:'', slot:'', note:'', opt_in:false, share:false};
+let form = {type:'regular', loc:'campus', mode:'pickup', address:'', landmark:'', pin:'', name:'', phone:'', spot:'', slot:'', cdate:'', ctime:'', note:'', opt_in:false, share:false};
 let pr = {prod:'tshirt', colour:'#ffffff', img:null, logo:'', logoName:'', x:0.5, y:0.45, scale:70, text:'', qty:'', by:'', name:'', phone:'', note:'', order:null, sent:null};
 let stock = [], scat = 'All', quote = {}, qform = {name:'', phone:'', note:''}, qsent = false;
 let enq = null, enqForm = {name:'', phone:'', qty:'', by:'', note:''}, asked = new Set();
@@ -52,6 +52,18 @@ function alertBox(o){
   if (!pushCan()) return isIphone() ? '<p class="note">On iPhone, please keep this page open to see updates.</p>' : '';
   return '<div class="banner" style="margin:12px 0"><b>Get a phone alert when you need to act.</b> We alert you to pay, to collect your order, or if Amora can\'t take it. You can then close this page.<br><button class="dk" data-alert="1" style="margin-top:8px">Turn on alerts</button></div>';
 }
+/* group, birthday and bulk orders pick their own date and time; hours of notice needed for each */
+const NOTICE = {group: 2, birthday: 24, bulk: 24};
+const isoDay = d => new Date(Date.now() + IST + d * 864e5).toISOString().slice(0, 10);
+const customTimes = () => Array.from({length: 48}, (_, i) => i * 30).filter(m => shop.opens_at ? openAt(shop, m) : m >= 480 && m <= 1320).map(m => `${String(m / 60 | 0).padStart(2, '0')}:${m % 60 ? '30' : '00'}`);
+function customState(){
+  if (!form.cdate || !form.ctime) return {ok: false, msg: ''};
+  const at = Date.parse(`${form.cdate}T${form.ctime}:00+05:30`), h = NOTICE[form.type];
+  if (!(at >= Date.now() + h * 36e5)) return {ok: false, msg: `Please choose a time at least ${h} hours from now, so Amora can prepare.`};
+  if (form.cdate > isoDay(60)) return {ok: false, msg: 'Please choose a date in the next 60 days.'};
+  return {ok: true, msg: '', text: `Custom: ${new Date(at + IST).toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short', year:'numeric', timeZone:'UTC'})}, ${hourText(form.ctime)}`};
+}
+let readyBase = false;
 const prod = id => products.find(p => p.id === id);
 const total = () => basket.reduce((a, l) => a + prod(l.id).variants[l.v].price * l.qty, 0);
 const areaOf = pin => (shop.delivery_areas || []).find(a => a.pin === pin);
@@ -207,7 +219,9 @@ function viewOrder(){
   const closed = !openAt(shop, nowMin());
   const belowMin = out && basket.length && t < (shop.min_order_outside || 0);
   const placeOk = out ? (form.mode === 'pickup' || (area && form.address.trim().length >= 8)) : !!form.spot;
-  const ready = open && !busy && basket.length && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin;
+  const custom = form.type in NOTICE, cs = custom ? customState() : {ok: true};
+  readyBase = open && !busy && basket.length && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin;
+  const ready = readyBase && cs.ok;
   return `<p style="margin:0 0 8px"><a href="#home">← All shops</a></p><h1>Order from Amora</h1>
   <p class="sub">Pick your items and send the order. </p>
   ${zeroFee()}
@@ -241,11 +255,13 @@ function viewOrder(){
           <label>Landmark (optional)<input id="f_landmark" value="${esc(form.landmark)}"></label>
           <p class="note">Amora sees your address only after accepting your order.</p>`
         : `<p class="note">Pick up from Amora Bakes & Cafe.${shop.pickup_address ? ' ' + esc(shop.pickup_address) : ' Amora will confirm the pickup address and time when it accepts.'}${areas.length ? '' : ' Home delivery outside campus is coming soon.'}</p>`}`}
-      <label>${out && form.mode === 'pickup' ? 'Pickup time' : 'Delivery time'}<select id="f_slot">${slotList.map(s => `<option ${s === form.slot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>${(shop.delivery_slots || []).length ? `<p class="note">Standard delivery runs every day at ${esc(shop.delivery_slots.map(x => hourText(x.from) + ' – ' + hourText(x.to)).join(' and '))}. Order at least 1 hour before.</p>` : ''}
+      ${custom ? `<span class="note"><b>${out && form.mode === 'pickup' ? 'Pickup' : 'Delivery'} date and time</b> for your ${esc(TYPE[form.type].toLowerCase())}</span>
+      <div class="set"><label>Date<input id="f_cdate" type="date" min="${isoDay(0)}" max="${isoDay(60)}" value="${esc(form.cdate)}"></label><label>Time<select id="f_ctime"><option value="">Choose a time</option>${customTimes().map(t => `<option value="${t}" ${t === form.ctime ? 'selected' : ''}>${hourText(t)}</option>`).join('')}</select></label></div>
+      <p class="err" id="c_err" role="alert">${esc(cs.msg)}</p><p class="note">Order at least ${NOTICE[form.type]} hours before.</p>` : `<label>${out && form.mode === 'pickup' ? 'Pickup time' : 'Delivery time'}<select id="f_slot">${slotList.map(s => `<option ${s === form.slot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>${(shop.delivery_slots || []).length ? `<p class="note">Standard delivery runs every day at ${esc(shop.delivery_slots.map(x => hourText(x.from) + ' – ' + hourText(x.to)).join(' and '))}. Order at least 1 hour before.</p>` : ''}`}
       <label>Note for Amora (optional)<textarea id="f_note" rows="2">${esc(form.note)}</textarea></label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_share" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.share ? 'checked' : ''}> Amora may have my number to contact me about orders</label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_opt" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.opt_in ? 'checked' : ''}> Send me offers from campus shops and ZenHub</label>
-      <button class="pri" style="width:100%" ${ready ? '' : 'disabled'}>${busy ? 'Sending…' : closed ? 'Send pre-order to Amora' : 'Send order to Amora'}</button>
+      <button class="pri" id="sendb" style="width:100%" ${ready ? '' : 'disabled'}>${busy ? 'Sending…' : closed ? 'Send pre-order to Amora' : 'Send order to Amora'}</button>
       ${err ? `<p class="err">${esc(err)}</p>` : ''}
       <p class="note">Your number stays with ZenHub unless you tick the first box. You can cancel until Amora accepts.</p>
     </form>
@@ -394,6 +410,7 @@ app.addEventListener('change', async e => {
   if (t.name === 'mode') { form.mode = t.value; render(); }
   if (t.dataset.var) pick[t.dataset.var] = +t.value;
   if (t.id === 'f_spot' || t.id === 'f_slot') { form[t.id.slice(2)] = t.value; render(); }
+  if (t.id === 'f_cdate' || t.id === 'f_ctime') { form[t.id.slice(2)] = t.value; const c = customState(); $('c_err').textContent = c.msg; $('sendb').disabled = !(readyBase && c.ok); }
   if (t.id === 'f_share') form.share = t.checked;
   if (t.id === 'f_opt') form.opt_in = t.checked;
   if (t.dataset.notify) { try { await api('notify', {order_id: order.id, on: t.checked}); order.opt_in = t.checked; toast(t.checked ? "We'll tell you about new shops and offers" : 'Okay, no offers'); } catch (x) { toast(x.message); t.checked = !t.checked; } }
@@ -423,11 +440,12 @@ app.addEventListener('submit', async e => {
     try { await api('paid', {order_id: order.id, ref: $('pay_ref').value.trim()}); toast('Thanks! Amora will confirm your payment.'); $('pay_ref').blur(); order = {...order, pay_status: 'claimed', pay_ref: $('pay_ref').value.trim()}; redraw(); clearTimeout(poll); refresh(); }
     catch (x) { toast(x.message); b.disabled = false; } return; }
   if (e.target.id === 'of') {
+    const cs = form.type in NOTICE ? customState() : null; if (cs && !cs.ok) { render(); return; }
     busy = true; err = ''; render();
     const out = form.loc === 'outside';
     try {
       const r = await api('create', {shop: SHOP, items: basket.map(l => ({product_id: l.id, variant: l.v, qty: l.qty})), name: form.name.trim(), phone: form.phone,
-        type: form.type, spot: out ? null : form.spot, slot: form.slot, note: form.note, opt_in: form.opt_in, share_contact: form.share,
+        type: form.type, spot: out ? null : form.spot, slot: cs ? cs.text : form.slot, note: form.note, opt_in: form.opt_in, share_contact: form.share,
         location: form.loc, fulfilment: out ? (form.mode === 'delivery' ? 'home_delivery' : 'pickup') : 'campus_delivery',
         address: form.address, landmark: form.landmark, pin: form.pin || null, src: SRC});
       localStorage.setItem(LAST, r.order_id); basket = []; order = null; busy = false; location.hash = '#track';
