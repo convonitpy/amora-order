@@ -66,6 +66,26 @@ function banner(){
   if (st.effective_plan === 'free') return `<div class="banner ${st.warn ? 'warn' : ''}"><b>Free plan: ${st.used_this_month} of ${st.monthly_limit} orders used this month.</b>${st.warn ? ' Almost at the limit.' : ''}</div>`;
   return `<div class="banner"><b>${PLAN[st.effective_plan]} plan active.</b> Next ${PRICE[st.plan]} credits on ${dd(st.renews_on)}. Balance: <b>${Number(st.credit_balance)} credits</b>.</div>`;
 }
+const unpaid = o => o.pay_first && o.pay_status !== 'received';
+function payLine(o){
+  if (!o.pay_first || !['accepted', 'ready'].includes(o.status)) return '';
+  if (o.pay_status === 'due') return `<div class="banner warn">Waiting for the customer to pay. Closes by itself in ${Math.max(0, Math.round((new Date(o.pay_due_at) - Date.now()) / 60000))} min if unpaid. Don't start cooking yet.</div>`;
+  if (o.pay_status === 'claimed') return `<div class="banner warn"><b>Customer says they paid. UPI ref ${esc(o.pay_ref)}.</b> Check your UPI app for ${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}, then tap Payment received.</div>`;
+  return '<div><span class="pill ok">Paid</span></div>';
+}
+function acts(o, btn){
+  if (o.status === 'sent_to_shop') return btn('accepted', 'Accept', 'dk') + btn('rejected', 'Reject', 'bad');
+  if (o.status === 'accepted' && unpaid(o)) return (o.pay_status === 'claimed' ? `<button class="dk" data-paid="${o.id}">Payment received</button>` : '') + btn('cancelled_by_shop', 'Cancel', 'bad');
+  const arrive = o.fulfilment !== 'pickup' && !o.arrived_at ? `<button data-arrive="${o.id}">I'm at the ${/security/i.test(o.delivery_spot || '') ? 'entrance' : 'spot'}</button>` : '';
+  if (o.status === 'accepted') return btn('ready', 'Mark ready', 'dk') + arrive + btn('cancelled_by_shop', 'Cancel', 'bad');
+  if (o.status === 'ready') return arrive;
+  return '';
+}
+function handover(o){
+  if (!['accepted', 'ready'].includes(o.status) || unpaid(o)) return '';
+  return `<form class="set" data-code="${o.id}" style="margin-top:8px"><label>${o.fulfilment === 'pickup' ? 'Picked up? ' : 'Delivered? '}Ask the customer for their 4-digit code<input name="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Code"></label><button class="dk">Confirm ${o.fulfilment === 'pickup' ? 'pickup' : 'delivery'}</button></form>
+    ${/security/i.test(o.delivery_spot || '') ? `<button data-security="${o.id}" style="margin-top:6px">Left with security (customer not there)</button>` : ''}`;
+}
 function card(o){
   const left = Math.round((new Date(o.accept_deadline) - Date.now()) / 60000);
   const btn = (to, txt, cls = '') => `<button class="${cls}" data-move="${o.id}" data-to="${to}">${txt}</button>`;
@@ -81,9 +101,11 @@ function card(o){
     ${o.fulfilment === 'home_delivery' ? (o.address ? `<div class="note">Deliver to: ${esc(o.address)}${o.landmark ? ', ' + esc(o.landmark) : ''}, ${esc(o.pin)}</div>` : o.status === 'sent_to_shop' ? '<div class="note">Full address shows after you accept.</div>' : '') : ''}
     <ul>${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} ${esc(i.variant)}</li>`).join('')}</ul>
     ${o.note ? `<div class="note">Note: ${esc(o.note)}</div>` : ''}
-    <div>${o.fulfilment === 'pickup' ? 'Collect at pickup' : 'Collect on delivery'}: <b class="price">${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</b></div>
+    <div>${o.pay_first ? 'Customer pays you by UPI before you cook' : o.fulfilment === 'pickup' ? 'Collect at pickup' : 'Collect on delivery'}: <b class="price">${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</b></div>
+    ${payLine(o)}
     ${o.status === 'sent_to_shop' ? `<div class="note">${st.on_hold ? 'Account on hold: choose a plan to accept' : `Reply within ${left > 180 ? Math.ceil(left / 60) + ' hours' : Math.max(0, left) + ' min'} or it closes`}</div>` : ''}
-    <div class="acts">${o.status === 'sent_to_shop' ? btn('accepted', 'Accept', 'dk') + btn('rejected', 'Reject', 'bad') : o.status === 'accepted' ? btn('ready', 'Mark ready', 'dk') + btn('cancelled_by_shop', 'Cancel', 'bad') : o.status === 'ready' ? btn('delivered', o.fulfilment === 'pickup' ? 'Picked up' : 'Delivered', 'dk') : ''}</div>
+    <div class="acts">${acts(o, btn)}</div>
+    ${handover(o)}
   </article>`;
 }
 function viewDash(){
@@ -113,11 +135,16 @@ function render(){
   $('nav').innerHTML = me ? `<a href="#" data-logout="1">Log out</a>` : '';
   const mustChange = me?.user_metadata?.must_change;
   $('app').innerHTML = !me ? viewLogin() : mustChange ? viewChange() : viewDash();
-  clearTimeout(poll); if (me && !mustChange && st) poll = setTimeout(async () => { await loadAll(); render(); }, 20000);
+  clearTimeout(poll); if (me && !mustChange && st) poll = setTimeout(async function tick(){ await loadAll(); const a = document.activeElement; if (a && a.closest && a.closest('form[data-code]')) poll = setTimeout(tick, 20000); else render(); }, 20000);
 }
 
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-logout],[data-move],[data-plan]'); if (!b) return; const d = b.dataset;
+  const b = e.target.closest('[data-logout],[data-move],[data-plan],[data-paid],[data-arrive],[data-security]'); if (!b) return; const d = b.dataset;
+  if (d.paid || d.arrive || d.security) { b.disabled = true;
+    if (d.security && !confirm('Mark this order delivered without the code? Do this only if you left it with the security desk.')) { b.disabled = false; return; }
+    const {error} = d.paid ? await sb.rpc('staff_payment_received', {p_order: d.paid}) : d.arrive ? await sb.rpc('staff_arrived', {p_order: d.arrive}) : await sb.rpc('staff_deliver', {p_order: d.security, p_code: null, p_left_at_security: true});
+    toast(error ? (/payment_pending/.test(error.message) ? 'Wait until the payment is confirmed' : "Couldn't update the order") : d.paid ? 'Payment confirmed. Start preparing.' : d.arrive ? 'Customer told you are at the entrance' : 'Marked delivered');
+    await loadAll(); render(); return; }
   if (d.logout) { e.preventDefault(); await sb.auth.signOut(); me = null; st = null; render(); return; }
   if (d.move) { b.disabled = true; const {error} = await sb.rpc('staff_update_order', {p_order: d.move, p_to: d.to});
     if (error) toast(/upgrade|hold/.test(error.message) ? 'Choose Growth or Pro to accept this order' : "Couldn't update the order"); else toast(LABEL[d.to] || 'Updated');
@@ -127,6 +154,10 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('submit', async e => {
   e.preventDefault(); err = '';
+  if (e.target.dataset.code) { const f = e.target, btn = f.querySelector('button'); btn.disabled = true;
+    const {error} = await sb.rpc('staff_deliver', {p_order: f.dataset.code, p_code: f.elements.code.value.trim(), p_left_at_security: false});
+    toast(error ? (/wrong_code/.test(error.message) ? "Code doesn't match. Don't hand over the order." : "Couldn't update the order") : 'Delivered. Code matched.');
+    if (error) { btn.disabled = false; return; } await loadAll(); render(); return; }
   if (e.target.id === 'lf') {
     const id = (lastId = $('l_id').value.trim()).toLowerCase();
     const {data, error} = await sb.auth.signInWithPassword({email: id.includes('@') ? id : `${id}@${LOGIN_DOMAIN}`, password: $('l_pw').value});

@@ -78,6 +78,9 @@ function tShop(){
       <label>Campus delivery spots (one per line)<textarea name="spots" rows="4">${esc((sh.delivery_spots || []).join('\n'))}</textarea></label>
       <div class="set"><label>Free delivery above ₹<input name="free" type="number" min="0" value="${esc(sh.free_delivery_above ?? '')}"></label><label>Minimum order outside ₹<input name="min" type="number" min="0" value="${esc(sh.min_order_outside ?? 0)}"></label></div>
       <label>Pickup address (blank = shop confirms on accept)<input name="pick" value="${esc(sh.pickup_address || '')}"></label>
+      <h3>Payment before cooking</h3>
+      <p class="note">With a UPI ID set, security-desk drops, bulk and birthday orders, outside-campus orders and first-time customers must pay the shop by UPI after it accepts. The shop confirms the money before cooking. Leave blank to keep pay-on-delivery for everyone.</p>
+      <div class="set"><label>Shop UPI ID<input name="upi" value="${esc(sh.upi_id || '')}" placeholder="e.g. amorabakes@okaxis"></label><label>Name shown for payment<input name="upin" value="${esc(sh.upi_name || '')}" placeholder="Amora Bakes"></label><label>Minutes to pay<input name="pwin" type="number" min="5" max="120" value="${esc(sh.pay_window_min ?? 15)}"></label></div>
       <label>Home delivery areas, one per line: PIN, area, charge (blank = pickup only)<textarea name="areas" rows="4">${esc((sh.delivery_areas || []).map(a => `${a.pin}, ${a.name}, ${a.charge}`).join('\n'))}</textarea></label>
       <button class="dk">Save delivery settings</button></form>
     </div>`; }).join('') + `<div class="card"><h2>Credit invoices</h2><table class="stack"><thead><tr><th>Invoice</th><th>Shop</th><th>Credits</th><th>Total with GST</th><th>Ref</th><th>Date</th></tr></thead><tbody>${D.invoices.map(i => `<tr><td>${esc(i.invoice_no)}</td><td>${esc(shopName(i.shop_id))}</td><td>${Number(i.credits)}</td><td>${rs(i.total)}</td><td>${esc(i.payment_ref || '')}</td><td>${dt(i.created_at)}</td></tr>`).join('') || '<tr><td colspan="6">None yet.</td></tr>'}</tbody></table></div>`;
@@ -181,7 +184,7 @@ document.addEventListener('submit', async e => {
   if (f.dataset.credits) { const {error} = await sb.rpc('add_credits', {p_shop: f.dataset.credits, p_credits: Number(v('n')), p_ref: v('ref')}); return done(error, 'Credits added and invoice created'); }
   if (f.dataset.deliv) {
     const areas = v('areas').split('\n').map(l => l.split(',').map(x => x.trim())).filter(x => /^[1-9]\d{5}$/.test(x[0]) && x[1]).map(([pin, name, c]) => ({pin, name, charge: Math.max(0, Number(c) || 0)}));
-    const {error} = await sb.from('shops').update({delivery_spots: v('spots').split('\n').map(x => x.trim()).filter(Boolean), free_delivery_above: v('free') === '' ? null : Number(v('free')), min_order_outside: Number(v('min')) || 0, pickup_address: v('pick') || null, delivery_areas: areas}).eq('id', f.dataset.deliv);
+    const {error} = await sb.from('shops').update({delivery_spots: v('spots').split('\n').map(x => x.trim()).filter(Boolean), free_delivery_above: v('free') === '' ? null : Number(v('free')), min_order_outside: Number(v('min')) || 0, pickup_address: v('pick') || null, delivery_areas: areas, upi_id: /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(v('upi')) ? v('upi') : null, upi_name: v('upin') || null, pay_window_min: Math.min(120, Math.max(5, Number(v('pwin')) || 15))}).eq('id', f.dataset.deliv);
     return done(error, 'Delivery settings saved'); }
   if (f.dataset.proof) {
     const file = f.elements.file.files[0], price = Number(v('price')); if (!file || !(price > 0)) return;
