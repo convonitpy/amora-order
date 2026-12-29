@@ -9,7 +9,7 @@ const LOGIN_DOMAIN = 'staff.zenhub.co.in';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const rs = n => { n = Number(n) || 0; return '₹' + n.toLocaleString('en-IN', {maximumFractionDigits: 2}); };
+const rs = n => { n = Number(n) || 0; const f = Number.isInteger(n) ? 0 : 2; return '₹' + n.toLocaleString('en-IN', {minimumFractionDigits: f, maximumFractionDigits: 2}); };
 const dt = t => new Date(t).toLocaleString('en-IN', {day:'numeric', month:'short', hour:'numeric', minute:'2-digit'});
 const dd = t => new Date(t).toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'});
 function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3200); }
