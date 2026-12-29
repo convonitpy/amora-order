@@ -193,7 +193,7 @@ function viewOrder(){
   const placeOk = out ? (form.mode === 'pickup' || (area && form.address.trim().length >= 8)) : !!form.spot;
   const ready = open && !busy && basket.length && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin;
   return `<p style="margin:0 0 8px"><a href="#home">← All shops</a></p><h1>Order from Amora</h1>
-  <p class="sub">Pick your items and send the order. No ZenHub charges: you pay Amora for the food on delivery or at pickup.</p>
+  <p class="sub">Pick your items and send the order. No ZenHub charges: you pay Amora directly for the food.</p>
   ${open ? '' : `<div class="banner hold"><b>Amora isn't taking online orders right now.</b> You can still look at the menu. Please check back soon.</div>`}
   <div class="grid2">
    <section>
@@ -205,7 +205,7 @@ function viewOrder(){
    <aside class="card sticky">
     <h2>Your basket</h2>
     ${basket.length ? `<ul class="lines">${basket.map((l, i) => { const p = prod(l.id), v = p.variants[l.v]; return `<li><span>${esc(p.name)}${v.label ? ` <span class="note">${esc(v.label)}</span>` : ''}<br><span class="qty"><button data-dec="${i}" aria-label="Less">−</button>${l.qty}<button data-inc="${i}" aria-label="More">+</button></span></span><span>${rs(v.price * l.qty)}</span></li>`; }).join('')}</ul>` : '<p class="note">Your basket is empty. Add something from the menu.</p>'}
-    <div class="sum">${del && area ? `<span>Food</span><span>${rs(t)}</span><span>Delivery to ${esc(area.name)}</span><span>${ch ? rs(ch) : 'Free'}</span>` : ''}<span class="big">${out && form.mode === 'pickup' ? 'Pay Amora at pickup' : 'Pay Amora on delivery'}</span><span class="big">${basket.length ? rs(t + ch) : '–'}</span></div>
+    <div class="sum">${del && area ? `<span>Food</span><span>${rs(t)}</span><span>Delivery to ${esc(area.name)}</span><span>${ch ? rs(ch) : 'Free'}</span>` : ''}<span class="big">${out && form.mode === 'pickup' ? 'Pay Amora at pickup' : 'Total to pay Amora'}</span><span class="big">${basket.length ? rs(t + ch) : '–'}</span></div>
     ${belowMin ? `<p class="note">Outside-campus orders need at least ${rs(shop.min_order_outside)} of food.</p>` : ''}
     <form id="of">
       <span class="note">Order type</span>
@@ -214,7 +214,7 @@ function viewOrder(){
       <label>Mobile number<input id="f_phone" inputmode="numeric" autocomplete="tel" value="${esc(form.phone)}" required></label>
       <span class="note">Where are you?</span>
       <div class="types"><label><input type="radio" name="loc" value="campus" ${!out ? 'checked' : ''}> Inside NITPY campus</label><label><input type="radio" name="loc" value="outside" ${out ? 'checked' : ''}> Outside campus</label></div>
-      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${(shop.delivery_spots || []).map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>${/security/i.test(form.spot) ? `<p class="note">Amora hands your order to the security desk at this entrance. Keep this page open: when your order shows Ready, come to the entrance, pay Amora's delivery person (cash or UPI) and collect it.</p>` : ''}`
+      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${(shop.delivery_spots || []).map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>${/security/i.test(form.spot) ? `<p class="note">Amora hands over your order at the security desk here. Keep this page open: it tells you when your order arrives. If you haven't already paid by UPI, pay Amora's delivery person when you collect it.</p>` : ''}`
       : `${areas.length ? `<div class="types"><label><input type="radio" name="mode" value="pickup" ${form.mode === 'pickup' ? 'checked' : ''}> Pick up from shop</label><label><input type="radio" name="mode" value="delivery" ${del ? 'checked' : ''}> Home delivery</label></div>` : ''}
         ${del ? `<label>PIN code<input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" value="${esc(form.pin)}"></label>
           ${pinOk && !area ? `<p class="err">Amora doesn't deliver to ${esc(form.pin)} yet. Please choose pickup.</p>` : ''}
@@ -283,7 +283,7 @@ function viewTrack(){
     <div class="sum">${Number(o.delivery_charge) ? `<span>Delivery</span><span>${rs(o.delivery_charge)}</span>` : ''}<span>${o.pay_first ? (o.pay_status === 'received' ? 'Paid to Amora' : 'Pay Amora after they accept') : pickup ? 'Pay Amora at pickup' : 'Pay Amora on delivery'}</span><span class="price">${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</span></div>
     <p class="note">${esc(TYPE[o.order_type] || '')} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</p>
     ${payBox(o)}
-    ${o.delivery_code && ['accepted', 'ready'].includes(o.status) && (!o.pay_first || o.pay_status === 'received') ? `<div class="banner" style="margin:12px 0">${o.arrived_at ? `<b>Your order is at ${esc(o.delivery_spot.replace(/\s*\(security desk\)/i, ''))} now.</b> Please come and collect it.<br>` : ''}Delivery code: <b style="font-size:1.6em;letter-spacing:.2em">${esc(o.delivery_code)}</b><br><span class="note">Tell this code to Amora's delivery person only when you get your order.</span></div>` : ''}
+    ${o.delivery_code && ['accepted', 'ready'].includes(o.status) && (!o.pay_first || o.pay_status === 'received') ? `<div class="banner" style="margin:12px 0">${o.arrived_at ? `<b>Your order is at ${esc(o.delivery_spot.replace(/\s*\(security desk\)/i, ', security desk'))} now.</b> Please come and collect it.<br>` : ''}Delivery code: <b style="font-size:1.6em;letter-spacing:.2em">${esc(o.delivery_code)}</b><br><span class="note">Tell this code to Amora's delivery person only when you get your order.</span></div>` : ''}
     <div class="tools">${o.status === 'sent_to_shop' || (o.status === 'accepted' && o.pay_status === 'due') ? '<button class="bad" data-ccancel="1">Cancel order</button>' : ''}<button data-new="1">Place another order</button></div>
   </div>
   ${perkCard(o)}
