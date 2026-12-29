@@ -23,7 +23,7 @@
 <header>
   <div class="wrap bar">
     <a class="brand" href="#home" style="color:inherit;text-decoration:none;display:flex;gap:12px;align-items:center"><img src="zenhub-logo.webp" alt="ZenHub" width="160" height="37" style="height:37px;width:auto;display:block"><span><small style="margin-top:0">Shops, products and services near NIT Puducherry</small></span></a>
-    <nav id="nav"><a href="#home">All shops</a><a href="#order">Amora</a></nav>
+    <nav id="nav"><a href="#home">All shops</a><a href="#order">Amora</a><a href="#find">My order</a></nav>
   </div>
 </header>
 <main class="wrap" id="app"><p class="loading">Loading the menu…</p></main>
@@ -294,6 +294,7 @@ function viewTrack(){
   const left = Math.max(0, Math.round((new Date(o.accept_deadline) - Date.now()) / 60000));
   const pickup = o.fulfilment === 'pickup';
   return `<h1>Order ${esc(o.order_no)}</h1>
+  <p class="note" style="margin:0 0 6px">Save this order number. To see this order again, open My order.</p>
   <p class="sub">Thanks ${esc(o.first_name)}. ${o.status === 'sent_to_shop' && !openAt(shop, nowMin()) ? `Amora is closed now and has your pre-order. They reply after they open on ${esc(opensText(shop))}, so please open this page again then.` : o.status === 'sent_to_shop' ? `Amora has your ${esc((TYPE[o.order_type] || 'order').toLowerCase())} and will confirm it. If they don't reply ${left > 180 ? 'within ' + Math.ceil(left / 60) + ' hours' : 'in ' + left + ' minutes'}, the order is closed and you'll see it here.` : o.status === 'accepted' ? (o.pay_first && o.pay_status !== 'received' ? (o.pay_status === 'claimed' ? 'Amora is checking your payment. They start preparing as soon as it is confirmed.' : 'Amora accepted your order. Please pay now so they can start preparing it.') : 'Amora accepted your order and is preparing it.') : o.status === 'ready' ? (pickup ? 'Your order is ready to pick up.' : 'Your order is ready and on its way.') : o.status === 'delivered' ? 'Your order is complete.' : ''} This page updates by itself.</p>
   <div class="card" style="max-width:720px">
     ${at >= 0 ? `<div class="steps">${['Sent to Amora', 'Accepted', 'Ready', pickup ? 'Picked up' : 'Delivered'].map((s, i) => `<span class="${i <= at ? 'on' : ''}">${s}</span>`).join('')}</div>` : `<p><span class="pill bad">${esc(o.status === 'expired' && o.pay_status === 'due' ? 'Closed: not paid in time' : LABEL[o.status] || o.status)}</span></p>`}
@@ -310,13 +311,27 @@ function viewTrack(){
 }
 
 /* ---------- routing ---------- */
-const VIEWS = {home: viewHome, order: viewOrder, track: viewTrack, print: viewPrint};
+const MINE = 'zh-orders';
+const mine = () => { try { return JSON.parse(localStorage.getItem(MINE) || '[]'); } catch { return []; } };
+function remember(o){ localStorage.setItem(MINE, JSON.stringify([{id: o.id, no: o.order_no, at: o.created_at}, ...mine().filter(x => x.id !== o.id)].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 10))); }
+function openOrder(id){ localStorage.setItem(LAST, id); order = null; location.hash = '#track'; }
+let findForm = {no:'', phone:''}, findErr = '';
+function viewFind(){
+  const l = mine();
+  return `<h1>My order</h1><p class="sub">See your order status, payment and delivery code. No login needed.</p>
+  ${l.length ? `<div class="card" style="max-width:520px;margin-bottom:16px"><h2>Orders from this phone</h2>${l.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)"><span><b>${esc(x.no)}</b> <span class="note">${dt(x.at)}</span></span><button class="dk" data-open="${esc(x.id)}">Open</button></div>`).join('')}</div>` : ''}
+  <form id="ff" class="card" style="max-width:520px"><h2>Find an order</h2><p class="note">Ordered from another phone, or can't see it above? Enter both details.</p>
+    <label>Order number<input id="ff_no" value="${esc(findForm.no)}" placeholder="e.g. ZH1001" autocomplete="off" required></label>
+    <label>Mobile number used for the order<input id="ff_phone" type="tel" inputmode="numeric" value="${esc(findForm.phone)}" autocomplete="tel" required></label>
+    <button class="pri" style="width:100%">Check my order</button>${findErr ? `<p class="err" role="alert">${esc(findErr)}</p>` : ''}</form>`;
+}
+const VIEWS = {find: viewFind, home: viewHome, order: viewOrder, track: viewTrack, print: viewPrint};
 function redraw(){ if (route() === 'track') { const y = scrollY; $('app').innerHTML = viewTrack(); scrollTo(0, y); drawUpiQr(); } else render(); }
 function route(){ const h = location.hash.slice(1); return VIEWS[h] ? h : (localStorage.getItem(LAST) && !h ? 'track' : 'order'); }
 function render(){
   const r = route();
   document.documentElement.dataset.brand = r === 'home' || r === 'print' ? 'zh' : 'shop';
-  for (const a of $('nav').children) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + (r === 'track' ? 'order' : r));
+  for (const a of $('nav').children) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + (r === 'track' ? 'find' : r));
   const f = document.activeElement?.id; $('app').innerHTML = VIEWS[r]();
   if (f && $(f)) { const e = $(f); e.focus(); if (e.setSelectionRange && /text|tel|search/.test(e.type || 'text')) try { e.setSelectionRange(e.value.length, e.value.length); } catch {} }
   clearTimeout(poll);
@@ -327,7 +342,7 @@ async function refresh(){
   const id = localStorage.getItem(LAST); if (!id) { location.hash = '#order'; return; }
   try {
     const o = await api('status?id=' + id, null, 'GET');
-    const changed = !order || order.status !== o.status || order.id !== o.id || order.pay_status !== o.pay_status || order.arrived_at !== o.arrived_at;
+    remember(o); const changed = !order || order.status !== o.status || order.id !== o.id || order.pay_status !== o.pay_status || order.arrived_at !== o.arrived_at;
     order = o; if (changed && route() === 'track' && !(document.activeElement && document.activeElement.id === 'pay_ref')) { const y = scrollY; $('app').innerHTML = viewTrack(); scrollTo(0, y); if (o.arrived_at && !arrivedSeen.has(o.id)) { arrivedSeen.add(o.id); try { navigator.vibrate?.([300, 150, 300]); } catch {} toast('Your order is at the entrance'); } }
     drawUpiQr();
     if (!['delivered', 'rejected', 'expired', 'cancelled_by_customer', 'cancelled_by_shop'].includes(o.status)) poll = setTimeout(refresh, 15000);
@@ -342,6 +357,7 @@ app.addEventListener('click', async e => {
   else if (d.add) { const v = pick[d.add] | 0, l = basket.find(l => l.id === d.add && l.v === v); l ? l.qty++ : basket.push({id: d.add, v, qty: 1}); render(); toast('Added to basket'); }
   else if (d.inc) { basket[d.inc].qty++; render(); }
   else if (d.dec) { if (--basket[d.dec].qty < 1) basket.splice(d.dec, 1); render(); }
+  else if (d.open) openOrder(d.open);
   else if (d.alert) { b.disabled = true; try { await customerAlerts(order.id); toast('Alerts are on for this order'); redraw(); } catch (x) { toast(x.message); b.disabled = false; } }
   else if (d.ccancel) { b.disabled = true; try { await api('cancel', {order_id: order.id}); toast('Order cancelled'); order = null; refresh(); } catch (x) { toast(x.message); b.disabled = false; } }
   else if (d.new) { localStorage.removeItem(LAST); order = null; basket = []; asked = new Set(); location.hash = '#order'; }
@@ -397,6 +413,12 @@ app.addEventListener('input', e => {
 });
 app.addEventListener('submit', async e => {
   e.preventDefault();
+  if (e.target.id === 'ff') { const b = e.target.querySelector('button'); findForm = {no: $('ff_no').value.trim(), phone: $('ff_phone').value.trim()}; findErr = ''; b.disabled = true;
+    try { const x = await rest('rpc/find_order', {method: 'POST', body: JSON.stringify({p_no: findForm.no, p_phone: findForm.phone})});
+      if (x.id) { findForm = {no:'', phone:''}; openOrder(x.id); return; }
+      findErr = x.error === 'too_many' ? 'Too many wrong tries. Please wait 15 minutes and try again.' : x.error === 'bad_input' ? 'Enter your order number and 10-digit mobile number.' : "We couldn't find that order. Check the order number and use the mobile number you ordered with."; }
+    catch { findErr = "Couldn't check right now. Please try again."; }
+    render(); return; }
   if (e.target.id === 'payf') { const b = e.target.querySelector('button'); b.disabled = true;
     try { await api('paid', {order_id: order.id, ref: $('pay_ref').value.trim()}); toast('Thanks! Amora will confirm your payment.'); $('pay_ref').blur(); order = {...order, pay_status: 'claimed', pay_ref: $('pay_ref').value.trim()}; redraw(); clearTimeout(poll); refresh(); }
     catch (x) { toast(x.message); b.disabled = false; } return; }
