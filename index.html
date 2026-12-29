@@ -48,9 +48,9 @@ let alertsFor = localStorage.getItem('zh-alerts') || '';
 async function customerAlerts(id){ await pushOn({order_id: id}); alertsFor = id; localStorage.setItem('zh-alerts', id); }
 function alertBox(o){
   if (!['sent_to_shop', 'accepted', 'ready'].includes(o.status)) return '';
-  if (alertsFor === o.id) return '<p class="note">Alerts are on for this order. You can close this page.</p>';
+  if (alertsFor === o.id) return '<p class="note">Alerts are on for this order: we tell you when to pay, when to collect it, or if it is cancelled. You can close this page.</p>';
   if (!pushCan()) return isIphone() ? '<p class="note">On iPhone, please keep this page open to see updates.</p>' : '';
-  return '<div class="banner" style="margin:12px 0"><b>Get a phone alert when Amora replies.</b> You can then close this page.<br><button class="dk" data-alert="1" style="margin-top:8px">Turn on alerts</button></div>';
+  return '<div class="banner" style="margin:12px 0"><b>Get a phone alert when you need to act.</b> We alert you to pay, to collect your order, or if Amora can\'t take it. You can then close this page.<br><button class="dk" data-alert="1" style="margin-top:8px">Turn on alerts</button></div>';
 }
 const prod = id => products.find(p => p.id === id);
 const total = () => basket.reduce((a, l) => a + prod(l.id).variants[l.v].price * l.qty, 0);
