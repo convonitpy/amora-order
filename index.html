@@ -25,14 +25,14 @@
 <main class="wrap" id="app"><p class="loading">Loading the menu…</p></main>
 <footer class="wrap" style="padding:28px 16px 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin-top:32px">© 2027 ZenHub. Developed by <a href="https://www.zenhubenterprises.co.in" target="_blank" rel="noopener">ZenHub</a>. Food is prepared, delivered and billed by the shop.</footer>
 <div class="toast" id="toast" role="status"></div>
-<script src="common.js"></script>
+<script src="common.js?v=8"></script>
 <script>
 {
 const SRC = new URLSearchParams(location.search).get('src') || 'direct';
 const LAST = 'zh-last-order';
 const arrivedSeen = new Set();
 let shop = null, open = true, products = [], cat = 'All', basket = [], pick = {}, order = null, poll = 0, busy = false, err = '';
-let form = {type:'regular', loc:'campus', mode:'pickup', address:'', landmark:'', pin:'', name:'', phone:'', spot:'', slot:SLOTS[0], note:'', opt_in:false, share:false};
+let form = {type:'regular', loc:'campus', mode:'pickup', address:'', landmark:'', pin:'', name:'', phone:'', spot:'', slot:'', note:'', opt_in:false, share:false};
 let pr = {prod:'tshirt', colour:'#ffffff', img:null, logo:'', logoName:'', x:0.5, y:0.45, scale:70, text:'', qty:'', by:'', name:'', phone:'', note:'', order:null, sent:null};
 let stock = [], scat = 'All', quote = {}, qform = {name:'', phone:'', note:''}, qsent = false;
 let enq = null, enqForm = {name:'', phone:'', qty:'', by:'', note:''}, asked = new Set();
@@ -45,7 +45,7 @@ const areaOf = pin => (shop.delivery_areas || []).find(a => a.pin === pin);
 function charge(t){ if (form.loc !== 'outside' || form.mode !== 'delivery') return 0; const a = areaOf(form.pin); return !a || (shop.free_delivery_above && t >= shop.free_delivery_above) ? 0 : Number(a.charge) || 0; }
 
 async function load(){
-  const [s] = await rest(`shops?slug=eq.${SHOP}&select=id,name,free_delivery_above,delivery_spots,pickup_address,min_order_outside,delivery_areas`);
+  const [s] = await rest(`shops?slug=eq.${SHOP}&select=id,name,free_delivery_above,delivery_spots,pickup_address,min_order_outside,delivery_areas,opens_at,closes_at`);
   shop = s;
   products = await rest(`products?shop_id=eq.${s.id}&active=eq.true&select=id,category,name,description,variants,image&order=sort`);
   const o = await rest('rpc/shop_open', {method:'POST', body: JSON.stringify({p_slug: SHOP})}).catch(() => [{open:true}]);
@@ -189,12 +189,15 @@ function viewOrder(){
   const areas = shop.delivery_areas || [], out = form.loc === 'outside';
   if (out && !areas.length) form.mode = 'pickup';
   const del = out && form.mode === 'delivery', pinOk = /^[1-9]\d{5}$/.test(form.pin), area = areaOf(form.pin), ch = charge(t);
+  const slotList = slots(shop); if (!slotList.includes(form.slot)) form.slot = slotList[0];
+  const closed = !openAt(shop, nowMin());
   const belowMin = out && basket.length && t < (shop.min_order_outside || 0);
   const placeOk = out ? (form.mode === 'pickup' || (area && form.address.trim().length >= 8)) : !!form.spot;
   const ready = open && !busy && basket.length && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin;
   return `<p style="margin:0 0 8px"><a href="#home">← All shops</a></p><h1>Order from Amora</h1>
   <p class="sub">Pick your items and send the order. No ZenHub charges: you pay Amora directly for the food.</p>
   ${open ? '' : `<div class="banner hold"><b>Amora isn't taking online orders right now.</b> You can still look at the menu. Please check back soon.</div>`}
+  ${open && shop.opens_at ? (closed ? `<div class="banner warn"><b>Amora is closed now. You can still pre-order.</b> They reply after they open on ${esc(opensText(shop))}. Open this page again then to see their answer and pay if asked.</div>` : `<p class="note">Open today until ${esc(hourText(shop.closes_at))}.</p>`) : ''}
   <div class="grid2">
    <section>
     <div class="chips" role="group" aria-label="Categories">${cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}</button>`).join('')}</div>
@@ -223,11 +226,11 @@ function viewOrder(){
           <label>Landmark (optional)<input id="f_landmark" value="${esc(form.landmark)}"></label>
           <p class="note">Amora sees your address only after accepting your order.</p>`
         : `<p class="note">Pick up from Amora Bakes & Cafe.${shop.pickup_address ? ' ' + esc(shop.pickup_address) : ' Amora will confirm the pickup address and time when it accepts.'}${areas.length ? '' : ' Home delivery outside campus is coming soon.'}</p>`}`}
-      <label>${out && form.mode === 'pickup' ? 'Pickup time' : 'Delivery time'}<select id="f_slot">${SLOTS.map(s => `<option ${s === form.slot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
+      <label>${out && form.mode === 'pickup' ? 'Pickup time' : 'Delivery time'}<select id="f_slot">${slotList.map(s => `<option ${s === form.slot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
       <label>Note for Amora (optional)<textarea id="f_note" rows="2">${esc(form.note)}</textarea></label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_share" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.share ? 'checked' : ''}> Amora may have my number to contact me about orders</label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_opt" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.opt_in ? 'checked' : ''}> Send me offers from campus shops and ZenHub</label>
-      <button class="pri" style="width:100%" ${ready ? '' : 'disabled'}>${busy ? 'Sending…' : 'Send order to Amora'}</button>
+      <button class="pri" style="width:100%" ${ready ? '' : 'disabled'}>${busy ? 'Sending…' : closed ? 'Send pre-order to Amora' : 'Send order to Amora'}</button>
       ${err ? `<p class="err">${esc(err)}</p>` : ''}
       <p class="note">Your number stays with ZenHub unless you tick the first box. You can cancel until Amora accepts.</p>
     </form>
@@ -276,7 +279,7 @@ function viewTrack(){
   const left = Math.max(0, Math.round((new Date(o.accept_deadline) - Date.now()) / 60000));
   const pickup = o.fulfilment === 'pickup';
   return `<h1>Order ${esc(o.order_no)}</h1>
-  <p class="sub">Thanks ${esc(o.first_name)}. ${o.status === 'sent_to_shop' ? `Amora has your ${esc((TYPE[o.order_type] || 'order').toLowerCase())} and will confirm it. If they don't reply ${left > 180 ? 'within ' + Math.ceil(left / 60) + ' hours' : 'in ' + left + ' minutes'}, the order is closed and you'll see it here.` : o.status === 'accepted' ? (o.pay_first && o.pay_status !== 'received' ? (o.pay_status === 'claimed' ? 'Amora is checking your payment. They start preparing as soon as it is confirmed.' : 'Amora accepted your order. Please pay now so they can start preparing it.') : 'Amora accepted your order and is preparing it.') : o.status === 'ready' ? (pickup ? 'Your order is ready to pick up.' : 'Your order is ready and on its way.') : o.status === 'delivered' ? 'Your order is complete.' : ''} This page updates by itself.</p>
+  <p class="sub">Thanks ${esc(o.first_name)}. ${o.status === 'sent_to_shop' && !openAt(shop, nowMin()) ? `Amora is closed now and has your pre-order. They reply after they open on ${esc(opensText(shop))}, so please open this page again then.` : o.status === 'sent_to_shop' ? `Amora has your ${esc((TYPE[o.order_type] || 'order').toLowerCase())} and will confirm it. If they don't reply ${left > 180 ? 'within ' + Math.ceil(left / 60) + ' hours' : 'in ' + left + ' minutes'}, the order is closed and you'll see it here.` : o.status === 'accepted' ? (o.pay_first && o.pay_status !== 'received' ? (o.pay_status === 'claimed' ? 'Amora is checking your payment. They start preparing as soon as it is confirmed.' : 'Amora accepted your order. Please pay now so they can start preparing it.') : 'Amora accepted your order and is preparing it.') : o.status === 'ready' ? (pickup ? 'Your order is ready to pick up.' : 'Your order is ready and on its way.') : o.status === 'delivered' ? 'Your order is complete.' : ''} This page updates by itself.</p>
   <div class="card" style="max-width:720px">
     ${at >= 0 ? `<div class="steps">${['Sent to Amora', 'Accepted', 'Ready', pickup ? 'Picked up' : 'Delivered'].map((s, i) => `<span class="${i <= at ? 'on' : ''}">${s}</span>`).join('')}</div>` : `<p><span class="pill bad">${esc(o.status === 'expired' && o.pay_status === 'due' ? 'Closed: not paid in time' : LABEL[o.status] || o.status)}</span></p>`}
     <ul class="lines">${(o.order_items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)} ${esc(i.variant || '')}</span><span>${rs(i.qty * i.unit_price)}</span></li>`).join('')}</ul>

@@ -43,7 +43,18 @@ const PERK = {off:100, above:999, days:30};
 const TYPES = [['regular','Regular order'],['group','Order Together'],['birthday','Birthday Bash'],['bulk','Bulk or event order']];
 const TYPE = Object.fromEntries(TYPES);
 const LABEL = {sent_to_shop:'Waiting for Amora', accepted:'Accepted', ready:'Ready', delivered:'Delivered', rejected:'Rejected by Amora', expired:'No reply in time', cancelled_by_customer:'Cancelled by you', cancelled_by_shop:'Cancelled by Amora'};
-const SLOTS = ['As soon as possible','Today 11 AM – 12 PM','Today 1 – 2 PM','Today 4 – 5 PM','Today 6 – 7 PM','Tomorrow 11 AM – 12 PM'];
+/* Shop hours (India time). No hours set = always open. */
+const IST = 330 * 60000, hm = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+const hourText = t => { const m = hm(t), h = Math.floor(m / 60); return `${h % 12 || 12}${m % 60 ? ':' + String(m % 60).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+const dayText = (days = 0) => new Date(Date.now() + IST + days * 864e5).toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short', timeZone:'UTC'});
+const nowMin = () => { const d = new Date(Date.now() + IST); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+function openAt(s, m){ if (!s || !s.opens_at || !s.closes_at) return true; const o = hm(s.opens_at), c = hm(s.closes_at); return o < c ? m >= o && m < c : m >= o || m < c; }
+function opensText(s){ return `${dayText(nowMin() < hm(s.opens_at) ? 0 : 1)}, ${hourText(s.opens_at)}`; }
+/* Delivery times carry the date, so an order placed at night can't be read as the wrong day. */
+function slots(s){
+  const n = nowMin(), T = [[660,'11 AM – 12 PM'],[780,'1 – 2 PM'],[960,'4 – 5 PM'],[1080,'6 – 7 PM']].filter(([m]) => openAt(s, m));
+  return [openAt(s, n) ? 'As soon as possible' : `When Amora opens (${opensText(s)})`, ...T.filter(([m]) => m > n).map(([, t]) => `${dayText()}, ${t}`), ...T.map(([, t]) => `${dayText(1)}, ${t}`)];
+}
 
 /* Custom printing (made to order, minimum 50 pieces). Method per product: UV DTF for hard, smooth surfaces (mugs, files, laptops, ID cards);
    laser engraving for metal and leather (steel bottles, metal pens, leather diaries; one tone); DTF for fabric. Confirm with the supplier. */

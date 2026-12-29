@@ -19,12 +19,28 @@
 <main class="wrap" id="app"><p>Loading…</p></main>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="common.js"></script>
+<script src="common.js?v=8"></script>
 <script>
 {
 const sb = supabase.createClient(SB, ANON);
 const PRICE = {growth: 1500, pro: 2500}, PLAN = {free: 'Free', growth: 'Growth', pro: 'Pro'};
 let lastId = '', me = null, st = null, orders = [], contacts = [], ledger = [], err = '', poll = 0, seen = new Set(), first = true;
+let ac = null, wake = null;
+const soundOn = () => ac && ac.state === 'running';
+async function enableSound(){ try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); await ac.resume(); } catch {} keepAwake(); }
+async function keepAwake(){ try { wake = await navigator.wakeLock?.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && soundOn()) keepAwake(); });
+function ring(){
+  try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch {}
+  if (!soundOn()) return;
+  for (let i = 0; i < 6; i++) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.35; o.type = 'square'; o.frequency.value = i % 2 ? 1175 : 880; g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.32); }
+}
+// rings on every check until Amora answers; pre-orders ring once at night and again after opening
+function alertNew(fresh){
+  const wait = orders.filter(x => (x.status === 'sent_to_shop' && !x.locked) || (x.status === 'accepted' && x.pay_status === 'claimed'));
+  document.title = (wait.length ? `(${wait.length}) ` : '') + 'Amora orders | ZenHub';
+  if (fresh.length || (wait.length && openAt(st, nowMin()))) ring();
+}
 
 async function boot(){
   const {data: {session}} = await sb.auth.getSession();
@@ -40,7 +56,8 @@ async function loadAll(){
   if (s.error || !s.data) { err = 'This login is not linked to a shop. Please contact ZenHub.'; st = null; return; }
   st = s.data; orders = o.data || []; contacts = c.data || []; ledger = l.data || [];
   const fresh = orders.filter(x => x.status === 'sent_to_shop' && !seen.has(x.id));
-  if (!first && fresh.length) { toast(`${fresh.length} new order${fresh.length > 1 ? 's' : ''}!`); try { navigator.vibrate?.(300); new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=').play().catch(() => {}); } catch {} }
+  if (!first && fresh.length) { toast(`${fresh.length} new order${fresh.length > 1 ? 's' : ''}!`); }
+  alertNew(first ? [] : fresh);
   orders.forEach(x => seen.add(x.id)); first = false;
 }
 
@@ -97,7 +114,7 @@ function card(o){
   const where = o.location === 'outside' ? (o.fulfilment === 'pickup' ? 'Outside · pickup' : 'Outside · home delivery') : 'Campus';
   return `<article class="card ord">
     <header><b>${esc(o.order_no)}</b><span class="pill ${o.status === 'delivered' ? 'ok' : ['rejected','expired','cancelled_by_customer','cancelled_by_shop'].includes(o.status) ? 'bad' : ''}">${esc(LABEL[o.status] || o.status)}</span></header>
-    <div><span class="pill">${where}</span> <b>${esc(TYPE[o.order_type] || '')}</b> · ${esc(o.first_name)} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</div>
+    <div><span class="pill">${where}</span>${o.open_from ? ' <span class="pill">Pre-order</span>' : ''} <b>${esc(TYPE[o.order_type] || '')}</b> · ${esc(o.first_name)} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</div>
     ${o.fulfilment === 'home_delivery' ? (o.address ? `<div class="note">Deliver to: ${esc(o.address)}${o.landmark ? ', ' + esc(o.landmark) : ''}, ${esc(o.pin)}</div>` : o.status === 'sent_to_shop' ? '<div class="note">Full address shows after you accept.</div>' : '') : ''}
     <ul>${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} ${esc(i.variant)}</li>`).join('')}</ul>
     ${o.note ? `<div class="note">Note: ${esc(o.note)}</div>` : ''}
@@ -114,6 +131,8 @@ function viewDash(){
   return `<h1>${esc(st.name)}</h1>
   <p class="sub">New orders appear here by themselves. Customer phone numbers stay with ZenHub${st.contacts ? ', except for customers who agreed to share them (below)' : ''}.</p>
   ${banner()}
+  ${soundOn() ? '<p class="note">Order sound is on. Keep this screen open to hear new orders.</p>' : '<div class="banner warn"><b>Order sound is off.</b> Tap once so this screen rings for new orders. <button class="dk" data-sound="1">Turn on sound</button></div>'}
+  <form id="hf" class="card set" style="margin:12px 0"><div style="flex-basis:100%"><b>Service hours: ${st.opens_at ? `${hourText(st.opens_at)} to ${hourText(st.closes_at)}` : 'not set (always open)'}</b><p class="note" style="margin:4px 0 0">Orders outside these hours come in as pre-orders. Your reply time starts when you open.</p></div><label>Opens<input type="time" name="o" value="${esc((st.opens_at || '').slice(0, 5))}"></label><label>Closes<input type="time" name="c" value="${esc((st.closes_at || '').slice(0, 5))}"></label><button class="dk">Save hours</button></form>
   <div class="cols">
     ${col('New', orders.filter(o => o.status === 'sent_to_shop'))}
     ${col('In progress', orders.filter(o => ['accepted', 'ready'].includes(o.status)))}
@@ -135,11 +154,12 @@ function render(){
   $('nav').innerHTML = me ? `<a href="#" data-logout="1">Log out</a>` : '';
   const mustChange = me?.user_metadata?.must_change;
   $('app').innerHTML = !me ? viewLogin() : mustChange ? viewChange() : viewDash();
-  clearTimeout(poll); if (me && !mustChange && st) poll = setTimeout(async function tick(){ await loadAll(); const a = document.activeElement; if (a && a.closest && a.closest('form[data-code]')) poll = setTimeout(tick, 20000); else render(); }, 20000);
+  clearTimeout(poll); if (me && !mustChange && st) poll = setTimeout(async function tick(){ await loadAll(); const a = document.activeElement; if (a && a.closest && (a.closest('form[data-code]') || a.closest('#hf'))) poll = setTimeout(tick, 20000); else render(); }, 20000);
 }
 
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-logout],[data-move],[data-plan],[data-paid],[data-arrive],[data-security]'); if (!b) return; const d = b.dataset;
+  const b = e.target.closest('[data-logout],[data-move],[data-plan],[data-paid],[data-arrive],[data-security],[data-sound]'); if (!b) return; const d = b.dataset;
+  if (d.sound) { await enableSound(); ring(); toast(soundOn() ? 'Sound is on. You should hear a test ring.' : "This browser blocked the sound"); render(); return; }
   if (d.paid || d.arrive || d.security) { b.disabled = true;
     if (d.security && !confirm('Mark this order delivered without the code? Do this only if you left it with the security desk.')) { b.disabled = false; return; }
     const {error} = d.paid ? await sb.rpc('staff_payment_received', {p_order: d.paid}) : d.arrive ? await sb.rpc('staff_arrived', {p_order: d.arrive}) : await sb.rpc('staff_deliver', {p_order: d.security, p_code: null, p_left_at_security: true});
@@ -158,7 +178,10 @@ document.addEventListener('submit', async e => {
     const {error} = await sb.rpc('staff_deliver', {p_order: f.dataset.code, p_code: f.elements.code.value.trim(), p_left_at_security: false});
     toast(error ? (/wrong_code/.test(error.message) ? "Code doesn't match. Don't hand over the order." : "Couldn't update the order") : 'Delivered. Code matched.');
     if (error) { btn.disabled = false; return; } await loadAll(); render(); return; }
-  if (e.target.id === 'lf') {
+  if (e.target.id === 'hf') { const f = e.target.elements, o = f.o.value || null, c = f.c.value || null;
+    const {error} = await sb.rpc('staff_set_hours', {p_shop: st.id, p_open: o, p_close: c});
+    toast(error ? (/bad_hours/.test(error.message) ? 'Enter both times, or clear both' : "Couldn't save the hours") : 'Service hours saved'); if (!error) { document.activeElement?.blur(); await loadAll(); render(); } return; }
+  if (e.target.id === 'lf') { enableSound();
     const id = (lastId = $('l_id').value.trim()).toLowerCase();
     const {data, error} = await sb.auth.signInWithPassword({email: id.includes('@') ? id : `${id}@${LOGIN_DOMAIN}`, password: $('l_pw').value});
     if (error) { err = /banned/i.test(error.message) ? 'This login is switched off. Please contact ZenHub.' : 'Wrong user ID or password.'; render(); return; }
