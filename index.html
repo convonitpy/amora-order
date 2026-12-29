@@ -213,7 +213,7 @@ function viewOrder(){
       <label>Mobile number<input id="f_phone" inputmode="numeric" autocomplete="tel" value="${esc(form.phone)}" required></label>
       <span class="note">Where are you?</span>
       <div class="types"><label><input type="radio" name="loc" value="campus" ${!out ? 'checked' : ''}> Inside NITPY campus</label><label><input type="radio" name="loc" value="outside" ${out ? 'checked' : ''}> Outside campus</label></div>
-      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${(shop.delivery_spots || []).map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>`
+      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${(shop.delivery_spots || []).map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>${/security/i.test(form.spot) ? `<p class="note">Amora hands your order to the security desk at this entrance. Keep this page open: when your order shows Ready, come to the entrance, pay Amora's delivery person (cash or UPI) and collect it.</p>` : ''}`
       : `${areas.length ? `<div class="types"><label><input type="radio" name="mode" value="pickup" ${form.mode === 'pickup' ? 'checked' : ''}> Pick up from shop</label><label><input type="radio" name="mode" value="delivery" ${del ? 'checked' : ''}> Home delivery</label></div>` : ''}
         ${del ? `<label>PIN code<input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" value="${esc(form.pin)}"></label>
           ${pinOk && !area ? `<p class="err">Amora doesn't deliver to ${esc(form.pin)} yet. Please choose pickup.</p>` : ''}
