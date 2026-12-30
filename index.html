@@ -281,9 +281,9 @@ function viewOrder(){
   const del = out && form.mode === 'delivery', pinOk = /^[1-9]\d{5}$/.test(form.pin), area = areaOf(form.pin), ch = charge(t);
   const slotList = slotChoices(t, out); if (!slotList.includes(form.slot)) form.slot = slotList[0];
   const closed = !openAt(shop, nowMin());
+  const lines = hosting() ? merged() : basket, custom = customOn(), cs = custom ? customState() : {ok: true};
   const belowMin = out && lines.length && t < (shop.min_order_outside || 0);
   const placeOk = out ? (form.mode === 'pickup' || (area && form.address.trim().length >= 8)) : !!form.spot && (!isDoor(form.spot) || form.quarters.trim().length >= 2);
-  const lines = hosting() ? merged() : basket, custom = customOn(), cs = custom ? customState() : {ok: true};
   readyBase = open && !busy && lines.length && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin;
   const ready = readyBase && cs.ok;
   return `<p style="margin:0 0 8px"><a href="#home">← All shops</a></p><h1>Order from Amora</h1>
