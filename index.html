@@ -71,7 +71,7 @@ const areaOf = pin => (shop.delivery_areas || []).find(a => a.pin === pin);
 function charge(t){ if (form.loc !== 'outside' || form.mode !== 'delivery') return 0; const a = areaOf(form.pin); return !a || (shop.free_delivery_above && t >= shop.free_delivery_above) ? 0 : Number(a.charge) || 0; }
 
 async function load(){
-  const [s] = await rest(`shops?slug=eq.${SHOP}&select=id,name,free_delivery_above,delivery_spots,pickup_address,min_order_outside,delivery_areas,opens_at,closes_at,delivery_slots`);
+  const [s] = await rest(`shops?slug=eq.${SHOP}&select=id,name,free_delivery_above,delivery_spots,pickup_address,min_order_outside,delivery_areas,opens_at,closes_at,delivery_slots,pay_on_delivery`);
   shop = s;
   products = await rest(`products?shop_id=eq.${s.id}&active=eq.true&select=id,category,name,description,variants,image,sold_out&order=sort`);
   const o = await rest('rpc/shop_open', {method:'POST', body: JSON.stringify({p_slug: SHOP})}).catch(() => [{open:true}]);
@@ -230,7 +230,7 @@ function viewOrder(){
       <label>Mobile number<input id="f_phone" inputmode="numeric" autocomplete="tel" value="${esc(form.phone)}" required></label>
       <span class="note">Where are you?</span>
       <div class="types"><label><input type="radio" name="loc" value="campus" ${!out ? 'checked' : ''}> Inside NITPY campus</label><label><input type="radio" name="loc" value="outside" ${out ? 'checked' : ''}> Outside campus</label></div>
-      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${spotGroups(shop.delivery_spots || []).map(([g, l]) => `<optgroup label="${g}">${l.map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</optgroup>`).join('')}</select></label>${isDoor(form.spot) ? `<label>Quarters or flat number<input id="f_quarters" value="${esc(form.quarters)}" maxlength="80" autocomplete="off" placeholder="e.g. B-12, 2nd floor" required></label><p class="note">Amora delivers to your door. They see this number only after accepting your order.</p>` : ''}${dropDesk(form.spot) ? `<p class="note">Amora hands over your order at the ${dropDesk(form.spot)} here. Keep this page open: it tells you when your order arrives. If you haven't already paid by UPI, pay Amora's delivery person when you collect it.</p>` : ''}`
+      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${spotGroups(shop.delivery_spots || []).map(([g, l]) => `<optgroup label="${g}">${l.map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</optgroup>`).join('')}</select></label>${isDoor(form.spot) ? `<label>Quarters or flat number<input id="f_quarters" value="${esc(form.quarters)}" maxlength="80" autocomplete="off" placeholder="e.g. B-12, 2nd floor" required></label><p class="note">Amora delivers to your door. They see this number only after accepting your order.</p>` : ''}${dropDesk(form.spot) ? `<p class="note">Amora hands over your order at the ${dropDesk(form.spot)} here. Keep this page open: it tells you when your order arrives.${shop.pay_on_delivery ? " If you haven't already paid by UPI, pay Amora's delivery person when you collect it." : ''}</p>` : ''}`
       : `${areas.length ? `<div class="types"><label><input type="radio" name="mode" value="pickup" ${form.mode === 'pickup' ? 'checked' : ''}> Pick up from shop</label><label><input type="radio" name="mode" value="delivery" ${del ? 'checked' : ''}> Home delivery</label></div>` : ''}
         ${del ? `<label>PIN code<input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" value="${esc(form.pin)}"></label>
           ${pinOk && !area ? `<p class="err">Amora doesn't deliver to ${esc(form.pin)} yet. Please choose pickup.</p>` : ''}
@@ -245,6 +245,7 @@ function viewOrder(){
       <label>Note for Amora (optional)<textarea id="f_note" rows="2">${esc(form.note)}</textarea></label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_share" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.share ? 'checked' : ''}> Amora may have my number to contact me about orders</label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_opt" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.opt_in ? 'checked' : ''}> Send me offers from campus shops and services</label>
+      ${shop.pay_on_delivery ? '' : `<div class="banner"><b>Pay by UPI after Amora accepts.</b> Send the order now. When Amora accepts, this page shows the QR code and a pay button. Amora starts preparing once the payment is confirmed. There is no cash or pay on delivery.</div>`}
       <button class="pri" id="sendb" style="width:100%" ${ready ? '' : 'disabled'}>${busy ? 'Sending…' : closed ? 'Send pre-order to Amora' : 'Send order to Amora'}</button>
       ${err ? `<p class="err">${esc(err)}</p>` : ''}
       <p class="note">Your number stays with the platform team and is not shown to the shop unless you tick the first box. You can cancel until Amora accepts.</p>
