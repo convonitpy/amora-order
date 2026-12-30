@@ -20,7 +20,7 @@
 <main class="wrap" id="app"><p>Loading…</p></main>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="common.js?v=13"></script>
+<script src="common.js?v=14"></script>
 <script>
 {
 const sb = supabase.createClient(SB, ANON);
@@ -51,8 +51,9 @@ function ring(){
 // rings on every check until Amora answers; pre-orders ring once at night and again after opening
 function alertNew(fresh){
   const wait = orders.filter(x => (x.status === 'sent_to_shop' && !x.locked) || (x.status === 'accepted' && x.pay_status === 'claimed'));
+  const loud = wait.filter(x => !(waitPrice(x) && Date.now() - new Date(x.created_at) > 6e5)); // a cake request rings for 10 minutes, then only stays on the screen
   document.title = (wait.length ? `(${wait.length}) ` : '') + 'Amora orders | ZenHub';
-  if (fresh.length || (wait.length && openAt(st, nowMin()))) ring();
+  if (fresh.length || (loud.length && openAt(st, nowMin()))) ring();
 }
 
 async function boot(){
@@ -102,7 +103,7 @@ const dropNote = o => Object.entries(st.drop_notes || {}).find(([k]) => (o.deliv
 const unpaid = o => o.pay_first && o.pay_status !== 'received';
 function payLine(o){
   if (!o.pay_first || !['accepted', 'ready'].includes(o.status)) return '';
-  if (o.pay_status === 'due') return `<div class="banner warn">Waiting for the customer to pay. Closes by itself in ${Math.max(0, Math.round((new Date(o.pay_due_at) - Date.now()) / 60000))} min if unpaid. Don't start cooking yet.</div>`;
+  if (o.pay_status === 'due') return `<div class="banner warn">Waiting for the customer to pay. Closes by itself in ${leftText(o.pay_due_at)} if unpaid. Don't start ${isCake(o) ? 'the cake' : 'cooking'} yet.</div>`;
   if (o.pay_status === 'claimed') return `<div class="banner warn"><b>Customer says they paid. UPI ref ${esc(o.pay_ref)}.</b> Check your UPI app for ${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}, then tap Payment received.</div>`;
   return '<div><span class="pill ok">Paid</span></div>';
 }
@@ -118,7 +119,22 @@ function payments(){
   const l = orders.filter(payRow), due = l.filter(o => o.pay_status === 'refund_due');
   return `<h2 style="margin-top:24px" id="pay">Payments</h2>${due.length ? `<div class="cols" style="margin:12px 0">${due.map(refundCard).join('')}</div>` : ''}<div class="card">${payStats(l)}${payTable(l)}<p class="note">From your latest ${orders.length} orders. The money goes straight to your UPI account; compare this list with your Paytm app at the end of the day.</p></div>`;
 }
+/* a cake request: Amora types the price, or says it can't be made */
+const typed = {}; // what is typed but not sent yet, kept when the list refreshes
+function quoteForm(o){
+  const v = typed[o.id] || {}, food = Number(o.items_total);
+  return `<form data-quote="${o.id}" style="margin-top:8px"><label>Cake price in rupees<input name="price" inputmode="decimal" maxlength="9" autocomplete="off" value="${esc(v.price)}" placeholder="e.g. 650"></label>
+    <label>Message to the customer (optional)<input name="note" maxlength="200" autocomplete="off" value="${esc(v.note)}" placeholder="e.g. Chocolate or vanilla only"></label>
+    <div class="acts"><button class="dk">Send price</button><button type="button" class="bad" data-noquote="${o.id}">Can't make it</button></div>
+    <p class="note">The customer sees your price and pays by UPI to confirm, or cancels.${food ? ` The other items (${rs(food)}) are added to it.` : ''} Don't start the cake before it is paid.</p></form>`;
+}
+async function sendQuote(id, price, note){
+  const {error} = await sb.rpc('staff_quote', {p_order: id, p_price: price, p_note: note});
+  toast(error ? (/upgrade|hold/.test(error.message) ? 'Choose Growth or Pro to accept this order' : /nothing to price/.test(error.message) ? 'This request is already closed' : "Couldn't send it. Please try again.") : price ? 'Price sent to the customer' : 'The customer is told');
+  if (!error) delete typed[id]; document.activeElement?.blur(); await loadAll(); render();
+}
 function acts(o, btn){
+  if (waitPrice(o)) return '';
   if (o.status === 'sent_to_shop') return btn('accepted', 'Accept', 'dk') + btn('rejected', 'Reject', 'bad');
   if (o.status === 'accepted' && unpaid(o)) return (o.pay_status === 'claimed' ? `<button class="dk" data-paid="${o.id}">Payment received</button>` : '') + btn('cancelled_by_shop', 'Cancel', 'bad');
   const arrive = o.fulfilment !== 'pickup' && !o.arrived_at ? `<button data-arrive="${o.id}">I'm at the ${/security/i.test(o.delivery_spot || '') ? 'entrance' : isDoor(o.delivery_spot) ? 'door' : 'drop point'}</button>` : '';
@@ -142,14 +158,16 @@ function card(o){
   const where = o.location === 'outside' ? (o.fulfilment === 'pickup' ? 'Outside · pickup' : 'Outside · home delivery') : 'Campus';
   return `<article class="card ord">
     <header><b>${esc(o.order_no)}</b><span class="pill ${o.status === 'delivered' ? 'ok' : ['rejected','expired','cancelled_by_customer','cancelled_by_shop'].includes(o.status) ? 'bad' : ''}">${esc(LABEL[o.status] || o.status)}</span></header>
-    <div><span class="pill">${where}</span>${o.open_from ? ' <span class="pill">Pre-order</span>' : ''} <b>${esc(TYPE[o.order_type] || '')}</b> · ${esc(o.first_name)} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</div>
+    <div><span class="pill">${where}</span>${o.open_from ? ' <span class="pill">Pre-order</span>' : ''} <b>${esc(typeText(o))}</b> · ${esc(o.first_name)} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</div>
     ${o.fulfilment === 'home_delivery' || isDoor(o.delivery_spot) ? (o.address ? `<div><b>Deliver to: ${esc([o.address, o.landmark, o.pin].filter(Boolean).join(', '))}</b></div>` : o.status === 'sent_to_shop' ? '<div class="note">Full address shows after you accept.</div>' : '') : ''}
     ${dropNote(o) ? `<div class="note">Drop point contact: ${esc(dropNote(o))}</div>` : ''}
-    <ul>${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} ${esc(i.variant)}</li>`).join('')}</ul>
+    <ul>${o.items.map(i => `<li>${itemText(o, i)}</li>`).join('')}</ul>
+    ${o.shop_note ? `<div class="note">Your message: ${esc(o.shop_note)}</div>` : ''}
     ${o.note ? `<div class="note">Note: ${esc(o.note)}</div>` : ''}
-    <div>${o.pay_first ? 'Customer pays you by UPI before you cook' : o.fulfilment === 'pickup' ? 'Collect at pickup' : 'Collect on delivery'}: <b class="price">${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</b></div>
+    ${o.price_wait ? '' : `<div>${o.pay_first ? `Customer pays you by UPI before you ${isCake(o) ? 'start' : 'cook'}` : o.fulfilment === 'pickup' ? 'Collect at pickup' : 'Collect on delivery'}: <b class="price">${rs(payAmt(o))}</b></div>`}
     ${payLine(o)}
     ${o.status === 'sent_to_shop' ? `<div class="note">${st.on_hold ? 'Account on hold: choose a plan to accept' : `Reply within ${left > 180 ? Math.ceil(left / 60) + ' hours' : Math.max(0, left) + ' min'} or it closes`}</div>` : ''}
+    ${waitPrice(o) ? quoteForm(o) : ''}
     <div class="acts">${acts(o, btn)}</div>
     ${handover(o)}
   </article>`;
@@ -189,11 +207,12 @@ function render(){
   $('nav').innerHTML = me ? `<a href="#" data-logout="1">Log out</a>` : '';
   const mustChange = me?.user_metadata?.must_change;
   $('app').innerHTML = !me ? viewLogin() : mustChange ? viewChange() : viewDash();
-  clearTimeout(poll); if (me && !mustChange && st) poll = setTimeout(async function tick(){ await loadAll(); const a = document.activeElement; if (a && a.closest && (a.closest('form[data-code],form[data-refund]') || a.closest('#hf,#sf'))) poll = setTimeout(tick, 20000); else render(); }, 20000);
+  clearTimeout(poll); if (me && !mustChange && st) poll = setTimeout(async function tick(){ await loadAll(); const a = document.activeElement; if (a && a.closest && (a.closest('form[data-code],form[data-refund],form[data-quote]') || a.closest('#hf,#sf'))) poll = setTimeout(tick, 20000); else render(); }, 20000);
 }
 
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-logout],[data-move],[data-plan],[data-paid],[data-arrive],[data-security],[data-sound],[data-phone],[data-stock],[data-norefund]'); if (!b) return; const d = b.dataset;
+  const b = e.target.closest('[data-logout],[data-move],[data-plan],[data-paid],[data-arrive],[data-security],[data-sound],[data-phone],[data-stock],[data-norefund],[data-noquote]'); if (!b) return; const d = b.dataset;
+  if (d.noquote) { if (!confirm("Tell the customer you can't make this cake?")) return; b.disabled = true; await sendQuote(d.noquote, null, b.form.elements.note.value); return; }
   if (d.norefund) { if (!confirm('Did you check your Paytm and this payment is not there? The customer will be told.')) return; b.disabled = true;
     const {error} = await sb.rpc('staff_refund', {p_order: d.norefund, p_ref: null, p_none: true}); toast(error ? "Couldn't update the order" : 'Saved. The customer is told.'); await loadAll(); render(); return; }
   if (d.phone) { b.disabled = true; try { await phoneAlerts(); toast('Phone alerts are on'); } catch (x) { toast(x.message); } render(); return; }
@@ -216,8 +235,13 @@ document.addEventListener('click', async e => {
     toast(error ? (error.message.includes('credit') ? 'Not enough credits. Please buy credits from ZenHub.' : "Couldn't change the plan") : `You're now on ${PLAN[d.plan]}`); await loadAll(); render(); }
 });
 document.addEventListener('toggle', e => { if (e.target.id === 'mb') menuOpen = e.target.open; }, true);
+document.addEventListener('input', e => { const f = e.target.closest('form[data-quote]'); if (f) typed[f.dataset.quote] = {price: f.elements.price.value, note: f.elements.note.value}; });
 document.addEventListener('submit', async e => {
   e.preventDefault(); err = '';
+  if (e.target.dataset.quote) { const f = e.target, o = orders.find(x => x.id === f.dataset.quote), p = Number(f.elements.price.value.replace(/[₹,\s]/g, ''));
+    if (!(p >= 50 && p <= 50000) || Math.round(p * 100) / 100 !== p) { toast('Type the cake price in rupees, from 50 to 50,000'); f.elements.price.focus(); return; }
+    if (!confirm(`Send ${rs(p)} as the cake price? The customer pays ${rs(p + payAmt(o))} by UPI. You can't change the price after this.`)) return;
+    f.querySelector('button').disabled = true; await sendQuote(o.id, p, f.elements.note.value); return; }
   if (e.target.dataset.refund) { const f = e.target, amt = rs(payAmt(orders.find(o => o.id === f.dataset.refund))); if (!confirm(`Have you already sent ${amt} back to the customer in Paytm? This page only records it, it does not send money.`)) return;
     const {error} = await sb.rpc('staff_refund', {p_order: f.dataset.refund, p_ref: f.elements.ref.value, p_none: false}); toast(error ? "Couldn't save the refund" : 'Refund saved. The customer can see it.'); document.activeElement?.blur(); await loadAll(); render(); return; }
   if (e.target.dataset.code) { const f = e.target, btn = f.querySelector('button'); btn.disabled = true;

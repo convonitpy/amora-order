@@ -19,7 +19,7 @@
 <main class="wrap" id="app"><p>Loading…</p></main>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="common.js?v=13"></script>
+<script src="common.js?v=14"></script>
 <script>
 {
 const sb = supabase.createClient(SB, ANON);
@@ -29,7 +29,7 @@ async function boot(){ const {data: {session}} = await sb.auth.getSession(); me 
 async function check(){ const {data} = await sb.rpc('is_admin'); ok = !!data; if (ok) await load(); }
 async function load(){
   const q = await Promise.all([
-    sb.from('orders').select('id,order_no,order_type,status,location,fulfilment,delivery_spot,delivery_slot,items_total,delivery_charge,created_at,shop_id,pay_first,pay_status,pay_ref,pay_received_at,refund_due_at,refunded_at,refund_ref,customers(name,phone),order_items(name,qty)').order('created_at', {ascending: false}).limit(100),
+    sb.from('orders').select('id,order_no,order_type,status,location,fulfilment,delivery_spot,delivery_slot,items_total,delivery_charge,created_at,shop_id,pay_first,pay_status,pay_ref,pay_received_at,refund_due_at,refunded_at,refund_ref,needed_at,price_wait,customers(name,phone),order_items(name,qty,variant)').order('created_at', {ascending: false}).limit(100),
     sb.from('enquiries').select('*').order('created_at', {ascending: false}).limit(200),
     sb.from('my_shop').select('*'),
     sb.from('shops').select('*').order('created_at'),
@@ -58,7 +58,7 @@ function tOrders(){
     <div><b>${D.customers.length}</b><span>Customers (${D.customers.filter(c => c.offers_opt_in).length} want offers)</span></div>
     <div><b>${D.enq.filter(e => e.status === 'new').length}</b><span>New ZenHub enquiries</span></div></div>
   <div class="card"><table class="stack"><thead><tr><th>Order</th><th>When</th><th>Customer</th><th>Where</th><th>Food</th><th>Total</th><th>Status</th></tr></thead><tbody>
-  ${D.orders.map(o => `<tr><td>${esc(o.order_no)}<br><span class="note">${esc(TYPE[o.order_type])}</span></td><td>${dt(o.created_at)}</td><td>${esc(o.customers?.name)}<br>${esc(o.customers?.phone)}</td><td>${esc(o.location === 'outside' ? (o.fulfilment === 'pickup' ? 'Outside, pickup' : 'Outside, delivery') : 'Campus')}<br><span class="note">${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</span></td><td>${o.order_items.map(i => `${i.qty} × ${esc(i.name)}`).join('<br>')}</td><td>${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</td><td>${esc(LABEL[o.status] || o.status)}</td></tr>`).join('') || '<tr><td colspan="7">No orders yet.</td></tr>'}
+  ${D.orders.map(o => `<tr><td>${esc(o.order_no)}<br><span class="note">${esc(typeText(o))}</span></td><td>${dt(o.created_at)}</td><td>${esc(o.customers?.name)}<br>${esc(o.customers?.phone)}</td><td>${esc(o.location === 'outside' ? (o.fulfilment === 'pickup' ? 'Outside, pickup' : 'Outside, delivery') : 'Campus')}<br><span class="note">${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</span></td><td>${o.order_items.map(i => `${i.qty} × ${esc(i.name)}${/ · /.test(i.variant) ? `<br><span class="note">${esc(i.variant)}</span>` : ''}`).join('<br>')}</td><td>${o.price_wait ? (waitPrice(o) ? '<span class="pill">Waiting for the shop\'s price</span>' : '–') : rs(payAmt(o))}</td><td>${esc(LABEL[o.status] || o.status)}</td></tr>`).join('') || '<tr><td colspan="7">No orders yet.</td></tr>'}
   </tbody></table></div>`;
 }
 function tEnq(){

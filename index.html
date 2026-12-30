@@ -18,6 +18,22 @@ html[data-brand="zh"] .shoplogo{display:none!important}
 .zero{display:flex;gap:14px;align-items:center;background:#0a0a0a;color:#fff;border-radius:16px;padding:14px 18px;margin:0 0 16px}
 .zero b{flex:none;font-size:30px;line-height:1;color:#10E58A;white-space:nowrap}
 .zero span{font-size:15px;line-height:1.4}
+.cakebox{padding:0;overflow:hidden;margin-bottom:16px}
+.cake-top{display:flex;background:var(--deep);color:var(--cream)}
+.cake-art{flex:0 0 36%;max-width:210px;background:var(--gold);display:grid;place-items:center;padding:12px 10px}
+.cake-art svg{display:block;width:100%;max-width:170px;height:auto}
+.cake-in{flex:1;padding:16px}
+.cake-in h2{font:400 26px/1.1 'Abril Fatface',Georgia,serif;margin:0 0 6px}
+.cake-in p{margin:0 0 12px;font-size:15px;line-height:1.45}
+#kf{padding:16px}
+#kf [hidden]{display:none}
+.wide button{padding:0 12px}
+.lines li>span:last-child{flex:none;text-align:right}
+.types input{accent-color:var(--gold)}
+a{color:light-dark(var(--green),var(--gold))}
+main.wrap{padding-block:20px 48px}
+a.pri{background:var(--gold);color:#22180a;font-weight:600}
+@media(min-width:861px){.sticky{max-height:calc(100vh - 24px);overflow-y:auto}}
 </style>
 </head>
 <body>
@@ -30,13 +46,14 @@ html[data-brand="zh"] .shoplogo{display:none!important}
 <main class="wrap" id="app"><p class="loading">Loading the menu…</p></main>
 <footer class="wrap" style="padding:28px 16px 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin-top:32px">Food is prepared, delivered and billed by the shop. Help with this page: <a href="tel:+919566854745">9566854745</a></footer>
 <div class="toast" id="toast" role="status"></div>
-<script src="common.js?v=13"></script>
+<script src="common.js?v=14"></script>
 <script>
 {
 const SRC = new URLSearchParams(location.search).get('src') || 'direct';
 const LAST = 'zh-last-order';
 const arrivedSeen = new Set();
 let shop = null, open = true, products = [], cat = 'All', basket = [], pick = {}, order = null, poll = 0, busy = false, err = '';
+let cake = null, kf = null; // cake = the cake in the basket, kf = the cake form while it is open
 let form = {type:'regular', loc:'campus', mode:'pickup', address:'', landmark:'', pin:'', name:'', phone:'', spot:'', slot:'', quarters:'', cdate:'', ctime:'', note:'', opt_in:false, share:false};
 let pr = {prod:'tshirt', colour:'#ffffff', img:null, logo:'', logoName:'', x:0.5, y:0.45, scale:70, text:'', qty:'', by:'', name:'', phone:'', note:'', order:null, sent:null};
 let stock = [], scat = 'All', quote = {}, qform = {name:'', phone:'', note:''}, qsent = false;
@@ -55,7 +72,8 @@ function alertBox(o){
 }
 /* group, birthday and bulk orders pick their own date and time; hours of notice needed for each */
 const NOTICE = {birthday: 24, bulk: 24}, OWN = 'own';
-const customOn = () => form.type in NOTICE || form.slot === OWN, noticeH = () => NOTICE[form.type] || 1;
+const CAKE_H = 6; // a day ahead is best for a cake, but Amora sees every request first, so a shorter time can be asked for
+const customOn = () => form.type in NOTICE || form.slot === OWN, noticeH = () => cake && form.type === 'birthday' ? CAKE_H : NOTICE[form.type] || 1;
 const isoDay = d => new Date(Date.now() + IST + d * 864e5).toISOString().slice(0, 10);
 const customTimes = () => Array.from({length: 48}, (_, i) => i * 30).filter(m => shop.opens_at ? openAt(shop, m) : m >= 480 && m <= 1320).map(m => `${String(m / 60 | 0).padStart(2, '0')}:${m % 60 ? '30' : '00'}`);
 function customState(){
@@ -63,9 +81,39 @@ function customState(){
   const at = Date.parse(`${form.cdate}T${form.ctime}:00+05:30`), h = noticeH();
   if (!(at >= Date.now() + h * 36e5)) return {ok: false, msg: `Please choose a time at least ${h} hour${h > 1 ? 's' : ''} from now, so Amora can prepare.`};
   if (form.cdate > isoDay(60)) return {ok: false, msg: 'Please choose a date in the next 60 days.'};
-  return {ok: true, msg: '', text: `Custom: ${new Date(at + IST).toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short', year:'numeric', timeZone:'UTC'})}, ${hourText(form.ctime)}`};
+  return {ok: true, msg: '', soon: cake && at < Date.now() + 864e5 ? 'This is less than a day away. Amora will tell you if they can make the cake in time.' : '', text: `Custom: ${new Date(at + IST).toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short', year:'numeric', timeZone:'UTC'})}, ${hourText(form.ctime)}`};
 }
 let readyBase = false;
+
+/* ---------- cakes: the customer describes the cake, Amora sends the price ---------- */
+const OTHER = 'Something else', KG = ['½ kg', '1 kg', '1½ kg', '2 kg', '3 kg', '5 kg'];
+const FLAVOURS = ['Chocolate', 'Black Forest', 'Butterscotch', 'Vanilla', 'Pineapple', 'Strawberry', 'Red Velvet', 'Plum', OTHER];
+const newYear = () => { const d = isoDay(0).slice(5); return d >= '12-20' || d <= '01-03'; };
+const occasions = () => [...(newYear() ? ['New Year'] : []), 'Birthday', 'Viva success', 'Farewell', 'Anniversary', 'Festival', 'Other'];
+const cakeName = c => c.occasion === 'Other' ? 'Cake' : c.occasion + ' cake', cakeText = c => `${c.weight} · ${c.flavour} · ${c.eggless ? 'Eggless' : 'With egg'}`;
+const kFlavour = () => (kf.flavour === OTHER ? kf.other : kf.flavour).trim(), kReady = () => !!(kf.occasion && kf.weight && kf.egg) && kFlavour().length > 2;
+const flame = (x, y) => `<path transform="translate(${x} ${y})" d="M-3 18c-9-9-3-19 2-28 7 8 13 17 5 27-2 2-5 3-7 1Z"/>`;
+const cakeArt = () => `<svg viewBox="0 -14 200 178" aria-hidden="true" focusable="false"><ellipse cx="100" cy="152" rx="97" ry="9" fill="#22300f"/><path d="M20 86H180V142a8 8 0 0 1-8 8H28a8 8 0 0 1-8-8Z" fill="#5a3822"/><path d="M20 116H180V125H20Z" fill="#f3eade"/>
+  ${newYear() ? `<g style="font:400 66px 'Abril Fatface',Georgia,serif" text-anchor="middle" fill="#fffaf0" stroke="#22300f" stroke-width="7" paint-order="stroke" stroke-linejoin="round"><text x="42" y="74" transform="rotate(-6 42 60)">2</text><text x="82" y="72" transform="rotate(3 81 60)">0</text><text x="121" y="74" transform="rotate(-3 121 60)">2</text><text x="158" y="73" transform="rotate(7 158 60)">7</text></g><g fill="#fff3cd" stroke="#22300f" stroke-width="3.5" stroke-linejoin="round">${flame(38, 2)}${flame(81, 0)}${flame(119, 2)}${flame(161, 0)}</g>`
+    : `<g stroke="#22300f" stroke-width="3.5"><g fill="#fffaf0"><rect x="43" y="34" width="13" height="46" rx="3"/><rect x="94" y="26" width="13" height="54" rx="3"/><rect x="145" y="34" width="13" height="46" rx="3"/></g><g fill="#fff3cd" stroke-linejoin="round">${flame(50, 12)}${flame(101, 4)}${flame(152, 12)}</g></g>`}
+  <path d="M25 73H175a13 13 0 0 1 13 13v8a7 7 0 0 1-14 0c0-6-11-6-11 1v9a8 8 0 0 1-16 0v-7c0-7-12-7-12 0v3a7.5 7.5 0 0 1-15 0c0-8-13-8-13 0v12a8.5 8.5 0 0 1-17 0v-13c0-7-12-7-12 0v2a7.5 7.5 0 0 1-15 0v-3c0-7-12-7-12 1v9a8 8 0 0 1-16 0v-10c0-6-9-6-9 0a7 7 0 0 1-14 0v-12a13 13 0 0 1 13-13Z" fill="#fffaf0"/></svg>`;
+function cakeBox(){
+  if (guest()) return '';
+  const ny = newYear(), pills = (n, l, v) => `<div class="types">${l.map(([k, t]) => `<label><input type="radio" name="${n}" value="${esc(k)}" ${v === k ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>`, same = l => l.map(x => [x, x]);
+  return `<div class="card cakebox" id="cakebox"><div class="cake-top"><div class="cake-art">${cakeArt()}</div><div class="cake-in"><h2>${ny ? 'New Year Cakes' : 'Birthday Cakes'}</h2>
+    <p>${ny ? 'Birthday, farewell, viva success and festival cakes too.' : 'Farewell, viva success, anniversary and festival cakes too.'} Tell Amora what you want. They send you the price, and you pay only if you like it.</p>
+    ${kf ? '' : cake ? '<button type="button" class="pri" data-cake="edit">Change your cake</button>' : `<button type="button" class="pri" data-cake="open" ${open ? '' : 'disabled'}>Ask for a cake</button>`}</div></div>
+    ${kf ? `<form id="kf"><span class="note">What is the cake for?</span>${pills('k_occ', same(occasions()), kf.occasion)}
+      <span class="note">Weight. Half a kilo is enough for about 5 people, 1 kg for about 10.</span>${pills('k_kg', same(KG), kf.weight)}
+      <label>Flavour<select id="k_fl" name="k_fl"><option value="">Choose a flavour</option>${FLAVOURS.map(x => `<option ${x === kf.flavour ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label id="k_other" ${kf.flavour === OTHER ? '' : 'hidden'}>Which flavour?<input id="k_fl2" name="k_fl2" maxlength="40" value="${esc(kf.other)}"></label>
+      <span class="note">Egg or eggless?</span>${pills('k_egg', [['1', 'Eggless'], ['0', 'With egg']], kf.egg)}
+      <label>Words on the cake (optional)<input id="k_msg" name="k_msg" maxlength="40" value="${esc(kf.message)}" placeholder="e.g. Happy Birthday Ravi"></label>
+      <p class="note">You choose the date, time and place in the next step.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pri" id="k_add" ${kReady() ? '' : 'disabled'}>${cake ? 'Save my cake' : 'Add cake to my order'}</button><button type="button" data-cake="close">Close</button></div></form>` : ''}</div>`;
+}
+function readCake(){ const e = $('kf').elements; kf = {occasion: e.k_occ.value, weight: e.k_kg.value, flavour: e.k_fl.value, other: e.k_fl2.value, egg: e.k_egg.value, message: e.k_msg.value}; $('k_other').hidden = kf.flavour !== OTHER; $('k_add').disabled = !kReady(); }
+const cakeLine = () => cake ? `<li><span><b>${esc(cakeName(cake))}</b><br><span class="note">${esc(cakeText(cake))}${cake.message ? `<br>Words on it: ${esc(cake.message)}` : ''}</span><br><span class="qty wide"><button type="button" data-cake="edit">Change</button><button type="button" data-cake="remove">Remove</button></span></span><span class="note">Price from<br>Amora</span></li>` : '';
 const prod = id => products.find(p => p.id === id);
 const lineSum = ls => ls.reduce((a, l) => a + (prod(l.id)?.variants[l.v]?.price || 0) * l.qty, 0);
 const myTotal = () => lineSum(basket);
@@ -141,7 +189,7 @@ function guestBox(){
     ${gmsg ? `<p class="err" role="alert">${esc(gmsg)}</p>` : ''}</form>
     <p class="note">${gsaved ? `You can change your items until ${h} sends the order.` : ''}</p><button data-gleave="1">Leave this group</button>`;
 }
-const basketList = () => `<ul class="lines">${basket.map((l, i) => { const p = prod(l.id), v = p.variants[l.v]; return `<li><span>${esc(p.name)}${v.label ? ` <span class="note">${esc(v.label)}</span>` : ''}<br><span class="qty"><button type="button" data-dec="${i}" aria-label="Less">−</button>${l.qty}<button type="button" data-inc="${i}" aria-label="More">+</button></span></span><span>${rs(v.price * l.qty)}</span></li>`; }).join('')}</ul>`;
+const basketList = () => `<ul class="lines">${cakeLine()}${basket.map((l, i) => { const p = prod(l.id), v = p.variants[l.v]; return `<li><span>${esc(p.name)}${v.label ? ` <span class="note">${esc(v.label)}</span>` : ''}<br><span class="qty"><button type="button" data-dec="${i}" aria-label="Less">−</button>${l.qty}<button type="button" data-inc="${i}" aria-label="More">+</button></span></span><span>${rs(v.price * l.qty)}</span></li>`; }).join('')}</ul>`;
 /* below the free-delivery amount: standard daily times only. Above it: as soon as possible or any time. */
 function slotChoices(t, out){ const l = slots(shop); if (out || !goal()) return l; if (t >= goal()) return [...l, OWN]; const std = l.filter(x => /^Standard/.test(x)); return std.length ? std : l; }
 const areaOf = pin => (shop.delivery_areas || []).find(a => a.pin === pin);
@@ -282,32 +330,34 @@ function viewOrder(){
   const slotList = slotChoices(t, out); if (!slotList.includes(form.slot)) form.slot = slotList[0];
   const closed = !openAt(shop, nowMin());
   const lines = hosting() ? merged() : basket, custom = customOn(), cs = custom ? customState() : {ok: true};
-  const belowMin = out && lines.length && t < (shop.min_order_outside || 0);
+  const belowMin = out && !cake && lines.length && t < (shop.min_order_outside || 0);
   const placeOk = out ? (form.mode === 'pickup' || (area && form.address.trim().length >= 8)) : !!form.spot && (!isDoor(form.spot) || form.quarters.trim().length >= 2);
-  readyBase = open && !busy && lines.length && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin;
+  readyBase = open && !busy && (lines.length || cake) && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin;
   const ready = readyBase && cs.ok;
   return `<p style="margin:0 0 8px"><a href="#home">← All shops</a></p><h1>Order from Amora</h1>
-  <p class="sub">Pick your items and send the order. </p>
+  <p class="sub">Pick your items or ask for a cake, then send the order.</p>
   ${grp && gd ? `<div class="banner warn"><b>${guest() ? `You are in ${esc(gd.host_name)}'s group order.` : 'You have a group order open.'}</b> ${gd.status !== 'open' ? 'It is already closed.' : guest() ? 'Add your items here, then save them below the menu.' : 'Add your items, then send it when your friends are ready.'} <a href="#order" data-tobasket="1">Go to the basket</a></div>` : ''}
   ${zeroFee()}
   ${open ? '' : `<div class="banner hold"><b>Amora isn't taking online orders right now.</b> You can still look at the menu. Please check back soon.</div>`}
   ${open && shop.opens_at ? (closed ? `<div class="banner warn"><b>Amora is closed now. You can still pre-order.</b> They reply after they open on ${esc(opensText(shop))}. Open this page again then to see their answer and pay if asked.</div>` : `<p class="note">Open today until ${esc(hourText(shop.closes_at))}.</p>`) : ''}
   <div class="grid2">
    <section>
-    <div class="chips" role="group" aria-label="Categories">${cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}</button>`).join('')}</div>
+    ${cakeBox()}
+    <div class="chips" role="group" aria-label="Categories">${guest() ? '' : `<button data-cake="open" ${open ? '' : 'disabled'}>Cakes</button>`}${cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}</button>`).join('')}</div>
     <div class="items">${list.map(p => `<div class="card item">${p.image ? `<img class="pic" src="${imgUrl(p.image)}" alt="${esc(p.name)}" loading="lazy" width="520" height="390">` : ''}<b>${esc(p.name)}</b><p>${esc(p.description || '')}</p>
       <div class="row">${p.variants.length > 1 ? `<select data-var="${p.id}" aria-label="Size">${p.variants.map((v, i) => `<option value="${i}" ${(pick[p.id] | 0) === i ? 'selected' : ''}>${esc(v.label)} · ${rs(v.price)}</option>`).join('')}</select>` : `<span class="price" style="flex:1">${rs(p.variants[0].price)}</span>`}
       <button class="dk" data-add="${p.id}" ${open && !p.sold_out ? '' : 'disabled'}>${p.sold_out ? 'Sold out' : 'Add'}</button></div></div>`).join('')}</div>
    </section>
    <aside class="card sticky">${guest() ? guestBox() + '</aside></div>' : `
     <h2>Your basket</h2>
-    ${basket.length ? basketList() : '<p class="note">Your basket is empty. Add something from the menu.</p>'}
-    <div class="sum">${del && area ? `<span>Food</span><span>${rs(t)}</span><span>Delivery to ${esc(area.name)}</span><span>${ch ? rs(ch) : 'Free'}</span>` : ''}<span class="big">${out && form.mode === 'pickup' ? 'Pay Amora at pickup' : 'Total to pay Amora'}</span><span class="big">${lines.length ? rs(t + ch) : '–'}</span></div>
+    ${basket.length || cake ? basketList() : '<p class="note">Your basket is empty. Add something from the menu, or ask for a cake.</p>'}
+    <div class="sum">${del && area ? `<span>Food</span><span>${rs(t)}</span><span>Delivery to ${esc(area.name)}</span><span>${ch ? rs(ch) : 'Free'}</span>` : ''}<span class="big">${out && form.mode === 'pickup' ? 'Pay Amora at pickup' : 'Total to pay Amora'}</span><span class="big">${cake ? (lines.length ? rs(t + ch) + ' + cake' : 'Not set yet') : lines.length ? rs(t + ch) : '–'}</span></div>
     ${belowMin ? `<p class="note">Outside-campus orders need at least ${rs(shop.min_order_outside)} of food.</p>` : ''}
     ${groupBox(t)}
     <form id="of">
       <span class="note">Order type</span>
       <div class="types">${TYPES.map(([k, l]) => `<label><input type="radio" name="otype" value="${k}" ${form.type === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+      ${form.type === 'birthday' && !cake && !kf ? '<div class="banner" style="margin:0 0 12px">Want a cake? <button type="button" class="dk" data-cake="open" style="margin-left:6px">Ask for a cake</button></div>' : ''}
       <label>Your name<input id="f_name" autocomplete="name" value="${esc(form.name)}" required></label>
       <label>Mobile number<input id="f_phone" inputmode="numeric" autocomplete="tel" value="${esc(form.phone)}" required></label>
       <span class="note">Where are you?</span>
@@ -322,14 +372,14 @@ function viewOrder(){
           <p class="note">Amora sees your address only after accepting your order.</p>`
         : `<p class="note">Pick up from Amora Bakes & Cafe.${shop.pickup_address ? ' ' + esc(shop.pickup_address) : ' Amora will confirm the pickup address and time when it accepts.'}${areas.length ? '' : ' Home delivery outside campus is coming soon.'}</p>`}`}
       ${form.type in NOTICE ? '' : slotSelect(slotList, out, t)}
-      ${custom ? `<span class="note"><b>${out && form.mode === 'pickup' ? 'Pickup' : 'Delivery'} date and time</b> for your ${esc(TYPE[form.type].toLowerCase())}</span>
+      ${custom ? `<span class="note"><b>${out && form.mode === 'pickup' ? 'Pickup' : 'Delivery'} date and time</b> for your ${cake ? 'cake' : esc(TYPE[form.type].toLowerCase())}</span>
       <div class="set"><label>Date<input id="f_cdate" type="date" min="${isoDay(0)}" max="${isoDay(60)}" value="${esc(form.cdate)}"></label><label>Time<select id="f_ctime"><option value="">Choose a time</option>${customTimes().map(t => `<option value="${t}" ${t === form.ctime ? 'selected' : ''}>${hourText(t)}</option>`).join('')}</select></label></div>
-      <p class="err" id="c_err" role="alert">${esc(cs.msg)}</p><p class="note">Order at least ${noticeH()} hour${noticeH() > 1 ? 's' : ''} before.</p>` : ''}${!out && shop.free_delivery_above ? `<p class="note"><b>Free campus delivery on all orders above ${rs(shop.free_delivery_above)}</b>, individual or group.</p>` : ''}
+      <p class="err" id="c_err" role="alert">${esc(cs.msg)}</p><p class="note"><b id="c_soon">${esc(cs.soon || '')}</b></p><p class="note">${cake && form.type === 'birthday' ? 'Please ask a day ahead. If you need it sooner, ask at least 6 hours before.' : `Order at least ${noticeH()} hour${noticeH() > 1 ? 's' : ''} before.`}</p>` : ''}${!out && shop.free_delivery_above ? `<p class="note"><b>Free campus delivery on all orders above ${rs(shop.free_delivery_above)}</b>, individual or group.</p>` : ''}
       <label>Note for Amora (optional)<textarea id="f_note" rows="2">${esc(form.note)}</textarea></label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_share" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.share ? 'checked' : ''}> Amora may have my number to contact me about orders</label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_opt" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.opt_in ? 'checked' : ''}> Send me offers from campus shops and services</label>
-      ${shop.pay_on_delivery ? '' : `<div class="banner"><b>Pay by UPI after Amora accepts.</b> Send the order now. When Amora accepts, this page shows the QR code and a pay button. Amora starts preparing once the payment is confirmed. There is no cash or pay on delivery.</div>`}
-      <button class="pri" id="sendb" style="width:100%" ${ready ? '' : 'disabled'}>${busy ? 'Sending…' : closed ? 'Send pre-order to Amora' : 'Send order to Amora'}</button>
+      ${cake ? `<div class="banner"><b>Nothing to pay now.</b> Amora checks your request and sends the price on this page. If you like it, pay by UPI and Amora makes your cake. If not, cancel. There is no cash or pay on delivery.</div>` : shop.pay_on_delivery ? '' : `<div class="banner"><b>Pay by UPI after Amora accepts.</b> Send the order now. When Amora accepts, this page shows the QR code and a pay button. Amora starts preparing once the payment is confirmed. There is no cash or pay on delivery.</div>`}
+      <button class="pri" id="sendb" style="width:100%" ${ready ? '' : 'disabled'}>${busy ? 'Sending…' : cake ? 'Send cake request to Amora' : closed ? 'Send pre-order to Amora' : 'Send order to Amora'}</button>
       ${err ? `<p class="err">${esc(err)}</p>` : ''}
       <p class="note">Your number stays with the platform team and is not shown to the shop unless you tick the first box. You can cancel until Amora accepts.</p>
     </form>
@@ -358,9 +408,8 @@ function payBox(o){
   if (!o.pay_first || o.status !== 'accepted' || !['due', 'claimed'].includes(o.pay_status)) return '';
   const amt = (Number(o.items_total) + Number(o.delivery_charge || 0)).toFixed(2);
   if (o.pay_status === 'claimed') return `<div class="banner" style="margin:12px 0"><b>Payment sent, ref ${esc(o.pay_ref)}.</b> Amora is checking it. This page updates when they confirm.</div>`;
-  const left = Math.max(0, Math.round((new Date(o.pay_due_at) - Date.now()) / 60000));
   const link = o.upi_id ? `upi://pay?pa=${encodeURIComponent(o.upi_id)}&pn=${encodeURIComponent(o.upi_name || 'Amora')}&am=${amt}&cu=INR&tn=${encodeURIComponent('Order ' + o.order_no)}` : '';
-  return `<div class="banner warn" style="margin:12px 0"><b>Pay ${rs(amt)} to Amora to confirm.</b> Amora starts preparing your food once the payment is confirmed. Please pay within ${left} minutes or the order closes.
+  return `<div class="banner warn" style="margin:12px 0"><b>Pay ${rs(amt)} to Amora to confirm.</b> Amora starts ${isCake(o) ? 'on your cake' : 'preparing your food'} once the payment is confirmed. Please pay within ${leftText(o.pay_due_at)} or the order closes.
     ${link ? `<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:12px 0"><div id="upiqr" data-link="${esc(link)}" style="background:#fff;padding:8px;border-radius:8px;width:156px;height:156px"></div>
       <div><a class="pri" href="${esc(link)}" style="display:inline-block;padding:10px 16px;border-radius:10px;text-decoration:none">Pay with a UPI app</a><p class="note" style="margin:8px 0 0">UPI ID: <b>${esc(o.upi_id)}</b><br>Scan the code from another phone, or tap the button on this phone.</p></div></div>` : ''}
     <form id="payf" class="set" style="margin-top:8px"><label>After paying, enter the UPI reference number (UTR)<input id="pay_ref" inputmode="numeric" autocomplete="off" placeholder="12-digit number from your payment app"></label><button class="dk">I've paid</button></form></div>`;
@@ -380,6 +429,14 @@ function drawUpiQr(){
   if (window.qrcode) return go();
   const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; sc.onload = go; document.head.appendChild(sc);
 }
+/* what is happening with a cake request, in words */
+function cakeSay(o){
+  if (!isCake(o)) return '';
+  if (o.status === 'sent_to_shop') return `Amora has your cake request and will send the price on this page. If they don't reply within ${leftText(o.accept_deadline)}, the request closes. There is nothing to pay until then. You can close this page and come back from My order.`;
+  if (o.status === 'accepted' && o.pay_status === 'due') return `Amora can make your cake. The price is ${rs(payAmt(o))}. Pay to confirm it, or cancel if you don't want it.`;
+  if (o.status === 'accepted' && (!o.pay_first || o.pay_status === 'received')) return 'Your cake is confirmed.';
+  return '';
+}
 function viewTrack(){
   const o = order;
   if (!o) return '<p class="loading">Loading your order…</p>';
@@ -388,12 +445,13 @@ function viewTrack(){
   const pickup = o.fulfilment === 'pickup';
   return `<h1>Order ${esc(o.order_no)}</h1>
   <p class="note" style="margin:0 0 6px">Save this order number. To see this order again, open My order.</p>
-  <p class="sub">Thanks ${esc(o.first_name)}. ${o.status === 'sent_to_shop' && !openAt(shop, nowMin()) ? `Amora is closed now and has your pre-order. They reply after they open on ${esc(opensText(shop))}, so please open this page again then.` : o.status === 'sent_to_shop' ? `Amora has your ${esc((TYPE[o.order_type] || 'order').toLowerCase())} and will confirm it. If they don't reply ${left > 180 ? 'within ' + Math.ceil(left / 60) + ' hours' : 'in ' + left + ' minutes'}, the order is closed and you'll see it here.` : o.status === 'accepted' ? (o.pay_first && o.pay_status !== 'received' ? (o.pay_status === 'claimed' ? 'Amora is checking your payment. They start preparing as soon as it is confirmed.' : 'Amora accepted your order. Please pay now so they can start preparing it.') : 'Amora accepted your order and is preparing it.') : o.status === 'ready' ? (pickup ? 'Your order is ready to pick up.' : 'Your order is ready and on its way.') : o.status === 'delivered' ? 'Your order is complete.' : ''} This page updates by itself.</p>
+  <p class="sub">Thanks ${esc(o.first_name)}. ${cakeSay(o) ? esc(cakeSay(o)) : o.status === 'sent_to_shop' && !openAt(shop, nowMin()) ? `Amora is closed now and has your pre-order. They reply after they open on ${esc(opensText(shop))}, so please open this page again then.` : o.status === 'sent_to_shop' ? `Amora has your ${esc((TYPE[o.order_type] || 'order').toLowerCase())} and will confirm it. If they don't reply ${left > 180 ? 'within ' + Math.ceil(left / 60) + ' hours' : 'in ' + left + ' minutes'}, the order is closed and you'll see it here.` : o.status === 'accepted' ? (o.pay_first && o.pay_status !== 'received' ? (o.pay_status === 'claimed' ? 'Amora is checking your payment. They start preparing as soon as it is confirmed.' : 'Amora accepted your order. Please pay now so they can start preparing it.') : 'Amora accepted your order and is preparing it.') : o.status === 'ready' ? (pickup ? 'Your order is ready to pick up.' : 'Your order is ready and on its way.') : o.status === 'delivered' ? 'Your order is complete.' : ''} This page updates by itself.</p>
   <div class="card" style="max-width:720px">
-    ${at >= 0 ? `<div class="steps">${['Sent to Amora', 'Accepted', 'Ready', pickup ? 'Picked up' : 'Delivered'].map((s, i) => `<span class="${i <= at ? 'on' : ''}">${s}</span>`).join('')}</div>` : `<p><span class="pill bad">${esc(o.status === 'expired' && ['due', 'refund_due', 'refunded'].includes(o.pay_status) ? 'Closed: not paid in time' : LABEL[o.status] || o.status)}</span></p>`}
-    <ul class="lines">${(o.order_items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)} ${esc(i.variant || '')}</span><span>${rs(i.qty * i.unit_price)}</span></li>`).join('')}</ul>
-    <div class="sum">${Number(o.delivery_charge) ? `<span>Delivery</span><span>${rs(o.delivery_charge)}</span>` : ''}<span>${o.pay_first ? (o.pay_status === 'received' ? 'Paid to Amora' : o.pay_status === 'refunded' ? 'Refunded by Amora' : o.pay_status === 'refund_due' ? 'Refund pending' : at < 0 ? 'Order total' : 'Pay Amora after they accept') : pickup ? 'Pay Amora at pickup' : 'Pay Amora on delivery'}</span><span class="price">${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</span></div>
-    <p class="note">${esc(TYPE[o.order_type] || '')} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</p>
+    ${at >= 0 ? `<div class="steps">${['Sent to Amora', isCake(o) ? 'Price sent' : 'Accepted', 'Ready', pickup ? 'Picked up' : 'Delivered'].map((s, i) => `<span class="${i <= at ? 'on' : ''}">${s}</span>`).join('')}</div>` : `<p><span class="pill bad">${esc(o.status === 'expired' && ['due', 'refund_due', 'refunded'].includes(o.pay_status) ? 'Closed: not paid in time' : LABEL[o.status] || o.status)}</span></p>`}
+    <ul class="lines">${(o.order_items || []).map(i => `<li><span>${itemText(o, i)}</span><span>${Number(i.unit_price) ? rs(i.qty * i.unit_price) : waitPrice(o) ? '<span class="note">Price from<br>Amora</span>' : '–'}</span></li>`).join('')}</ul>
+    ${o.shop_note ? `<div class="banner" style="margin:12px 0"><b>Amora says:</b> ${esc(o.shop_note)}</div>` : ''}
+    <div class="sum">${Number(o.delivery_charge) ? `<span>Delivery</span><span>${rs(o.delivery_charge)}</span>` : ''}<span>${o.pay_first ? (o.pay_status === 'received' ? 'Paid to Amora' : o.pay_status === 'refunded' ? 'Refunded by Amora' : o.pay_status === 'refund_due' ? 'Refund pending' : at < 0 || waitPrice(o) ? 'Order total' : o.status === 'accepted' ? 'To pay Amora' : 'Pay Amora after they accept') : pickup ? 'Pay Amora at pickup' : 'Pay Amora on delivery'}</span><span class="price">${o.price_wait ? (waitPrice(o) ? (Number(o.items_total) ? rs(payAmt(o)) + ' + cake' : 'Not set yet') : '–') : rs(payAmt(o))}</span></div>
+    <p class="note">${esc(typeText(o))} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</p>
     ${payBox(o)}${refundBox(o)}
     ${alertBox(o)}
     ${o.delivery_code && ['accepted', 'ready'].includes(o.status) && (!o.pay_first || o.pay_status === 'received') ? `<div class="banner" style="margin:12px 0">${o.arrived_at ? `${isDoor(o.delivery_spot) ? '<b>Amora is at your door now.</b>' : `<b>Your order is at ${esc(spotName(o.delivery_spot))} now.</b> Please come and collect it.`}<br>` : ''}Delivery code: <b style="font-size:1.6em;letter-spacing:.2em">${esc(o.delivery_code)}</b><br><span class="note">Tell this code to Amora's delivery person only when you get your order.</span></div>` : ''}
@@ -421,11 +479,15 @@ function viewFind(){
 const VIEWS = {find: viewFind, home: viewHome, order: viewOrder, track: viewTrack, print: viewPrint};
 function redraw(){ if (route() === 'track') { const y = scrollY; $('app').innerHTML = viewTrack(); scrollTo(0, y); drawUpiQr(); } else render(); }
 function route(){ const h = location.hash.slice(1); return VIEWS[h] ? h : (localStorage.getItem(LAST) && !h ? 'track' : 'order'); }
+let lastRoute = '';
 function render(){
   const r = route();
   document.documentElement.dataset.brand = r === 'home' || r === 'print' ? 'zh' : 'shop';
   for (const a of $('nav').children) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + (r === 'track' ? 'find' : r));
-  const f = document.activeElement?.id; $('app').innerHTML = VIEWS[r]();
+  const f = document.activeElement?.id;
+  const kept = r === lastRoute ? ['.sticky', '.chips'].map(q => { const e = $('app').querySelector(q); return e && [q, e.scrollTop, e.scrollLeft]; }).filter(Boolean) : [];
+  lastRoute = r; $('app').innerHTML = VIEWS[r]();
+  for (const [q, top, left] of kept) $('app').querySelector(q)?.scrollTo(left, top);
   if (f && $(f)) { const e = $(f); e.focus(); if (e.setSelectionRange && /text|tel|search/.test(e.type || 'text')) try { e.setSelectionRange(e.value.length, e.value.length); } catch {} }
   clearTimeout(poll);
   if (r === 'print') drawMock();
@@ -461,12 +523,18 @@ app.addEventListener('click', async e => {
   else if (d.gshare) shareGroup();
   else if (d.gstop) { try { await rpc('group_close', {p_id: grp.id, p_me: grp.me, p_order_no: null}); } catch {} leaveGroup(); form.type = 'regular'; render(); toast('Group stopped. Your own items are still here.'); }
   else if (d.gleave) { if (gd && gd.status === 'open' && gd.members.some(m => m.mine)) { try { await rpc('group_put', {p_id: grp.id, p_me: grp.me, p_name: form.name.trim() || 'Friend', p_items: []}); } catch {} } leaveGroup(); basket = []; render(); }
+  else if (d.cake === 'close') { kf = null; render(); }
+  else if (d.cake === 'remove') { cake = null; kf = null; render(); toast('Cake removed'); }
+  else if (d.cake) {
+    if (hosting()) { toast('A cake is a separate order. Send or stop your group order first.'); return; }
+    kf = kf || (cake ? {...cake, egg: cake.eggless ? '1' : '0', other: FLAVOURS.includes(cake.flavour) ? '' : cake.flavour, flavour: FLAVOURS.includes(cake.flavour) ? cake.flavour : OTHER} : {occasion:'', weight:'', flavour:'', other:'', egg:'', message:''});
+    render(); $('cakebox').scrollIntoView({behavior: 'smooth'}); }
   else if (d.inc) { basket[d.inc].qty++; basketChanged(); render(); }
   else if (d.dec) { if (--basket[d.dec].qty < 1) basket.splice(d.dec, 1); basketChanged(); render(); }
   else if (d.open) openOrder(d.open);
   else if (d.alert) { b.disabled = true; try { await customerAlerts(order.id); toast('Alerts are on for this order'); redraw(); } catch (x) { toast(x.message); b.disabled = false; } }
   else if (d.ccancel) { b.disabled = true; try { await api('cancel', {order_id: order.id}); toast('Order cancelled'); order = null; refresh(); } catch (x) { toast(x.message); b.disabled = false; } }
-  else if (d.new) { localStorage.removeItem(LAST); order = null; basket = []; asked = new Set(); location.hash = '#order'; }
+  else if (d.new) { localStorage.removeItem(LAST); order = null; basket = []; cake = kf = null; asked = new Set(); location.hash = '#order'; }
   else if (d.perk) { b.disabled = true; const it = ZH_ITEMS.find(i => i.id === d.perk);
     try { await api('enquiry', {item: it.name, order_id: order.id, perk_code: d.code, source: 'After Amora order ' + order.order_no}); asked.add(it.id); $('app').innerHTML = viewTrack(); toast(`Sent. We will call you about ${it.name.toLowerCase()}.`); }
     catch (x) { toast(x.message); b.disabled = false; } }
@@ -485,7 +553,7 @@ app.addEventListener('click', async e => {
   else if (d.enqclose) { enq = null; render(); }
 });
 app.addEventListener('change', async e => {
-  const t = e.target;
+  const t = e.target; if (t.closest('#kf')) { readCake(); return; }
   if (t.id === 'p_logo') { const file = t.files[0]; if (!file) return;
     if (file.size > 4e6) { toast('Please use a file under 4 MB'); t.value = ''; return; }
     const src = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
@@ -495,18 +563,19 @@ app.addEventListener('change', async e => {
       pr.img = im; pr.logo = file.type === 'image/svg+xml' ? src : cv.toDataURL('image/png'); if (pr.logo.length > 5.4e6) pr.logo = cv.toDataURL('image/jpeg', 0.9);
       pr.logoName = file.name; render(); };
     im.onerror = () => toast("Couldn't read that image. Try a PNG or JPG."); im.src = src; return; }
+  if (t.name === 'otype' && cake && !(t.value in NOTICE)) { toast('A cake needs its own date and time. Remove the cake to change the order type.'); render(); return; }
   if (t.name === 'otype') { if (hosting() && t.value !== 'group') { toast('Stop the group first to change the order type'); render(); return; } form.type = t.value; render(); }
   if (t.name === 'loc') { form.loc = t.value; render(); }
   if (t.name === 'mode') { form.mode = t.value; render(); }
   if (t.dataset.var) pick[t.dataset.var] = +t.value;
   if (t.id === 'f_spot' || t.id === 'f_slot') { form[t.id.slice(2)] = t.value; render(); }
-  if (t.id === 'f_cdate' || t.id === 'f_ctime') { form[t.id.slice(2)] = t.value; const c = customState(); $('c_err').textContent = c.msg; $('sendb').disabled = !(readyBase && c.ok); }
+  if (t.id === 'f_cdate' || t.id === 'f_ctime') { form[t.id.slice(2)] = t.value; const c = customState(); $('c_err').textContent = c.msg; $('c_soon').textContent = c.soon || ''; $('sendb').disabled = !(readyBase && c.ok); }
   if (t.id === 'f_share') form.share = t.checked;
   if (t.id === 'f_opt') form.opt_in = t.checked;
   if (t.dataset.notify) { try { await api('notify', {order_id: order.id, on: t.checked}); order.opt_in = t.checked; toast(t.checked ? "We'll tell you about new shops and offers" : 'Okay, no offers'); } catch (x) { toast(x.message); t.checked = !t.checked; } }
 });
 app.addEventListener('input', e => {
-  const t = e.target;
+  const t = e.target; if (t.closest('#kf')) { readCake(); return; }
   const pm = {p_text:'text', p_scale:'scale', p_qty:'qty', p_by:'by', p_name:'name', p_phone:'phone', p_note:'note'}[t.id];
   if (pm) { pr[pm] = t.id === 'p_phone' ? t.value.replace(/\D/g, '').slice(0, 10) : t.id === 'p_qty' ? t.value.replace(/\D/g, '').slice(0, 6) : t.id === 'p_scale' ? Number(t.value) : t.value;
     if (t.id === 'p_phone') t.value = pr.phone; if (t.id === 'p_qty') t.value = pr.qty;
@@ -532,6 +601,10 @@ app.addEventListener('submit', async e => {
   if (e.target.id === 'gf') { busy = true; gmsg = ''; render(); const had = basket.length;
     try { await putMine(); gsaved = had > 0; toast(had ? 'Saved to the group order' : 'Your items were removed'); } catch (x) { gmsg = x.message; }
     busy = false; render(); return; }
+  if (e.target.id === 'kf') { readCake(); if (!kReady()) return;
+    cake = {occasion: kf.occasion, weight: kf.weight, flavour: kFlavour(), eggless: kf.egg === '1', message: kf.message.trim()}; kf = null; err = '';
+    if (!(form.type in NOTICE)) form.type = 'birthday';
+    render(); document.querySelector('aside.card')?.scrollIntoView({behavior: 'smooth'}); toast('Cake added. Now choose the date, time and place.'); return; }
   if (e.target.id === 'of') {
     const cs = customOn() ? customState() : null; if (cs && !cs.ok) { render(); return; }
     busy = true; err = ''; render();
@@ -541,8 +614,9 @@ app.addEventListener('submit', async e => {
       const r = await api('create', {shop: SHOP, items: wire(g ? merged() : basket), name: form.name.trim(), phone: form.phone,
         type: form.type, spot: out ? null : form.spot, slot: cs ? cs.text : form.slot, note: form.note, opt_in: form.opt_in, share_contact: form.share,
         location: form.loc, fulfilment: out ? (form.mode === 'delivery' ? 'home_delivery' : 'pickup') : 'campus_delivery',
-        address: !out && isDoor(form.spot) ? form.quarters.trim() : form.address, landmark: form.landmark, pin: form.pin || null, src: SRC});
+        address: !out && isDoor(form.spot) ? form.quarters.trim() : form.address, landmark: form.landmark, pin: form.pin || null, src: SRC, ...(cake ? {cake: {...cake, at: `${form.cdate}T${form.ctime}:00+05:30`}} : {})});
       if (g) { rpc('group_close', {p_id: g.id, p_me: g.me, p_order_no: r.order_no}).catch(() => {}); leaveGroup(); form.type = 'regular'; }
+      if (cake) { cake = null; form.type = 'regular'; form.cdate = form.ctime = ''; }
       localStorage.setItem(LAST, r.order_id); basket = []; order = null; busy = false; location.hash = '#track';
       if (pushCan() && Notification.permission === 'granted') customerAlerts(r.order_id).then(() => { if (order) redraw(); }).catch(() => {});
     } catch (x) { busy = false; err = x.message;

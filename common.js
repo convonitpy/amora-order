@@ -42,6 +42,12 @@ const ZH_ITEMS = [
 const PERK = {off:100, above:999, days:30};
 const TYPES = [['regular','Regular order'],['group','Order Together'],['birthday','Birthday Bash'],['bulk','Bulk or event order']];
 const TYPE = Object.fromEntries(TYPES);
+/* A cake has no menu price: the customer describes it, the shop sends the price, the customer pays or cancels.
+   Such an order has needed_at (when the cake is needed) and price_wait until the price is sent. */
+const isCake = o => !!o.needed_at, waitPrice = o => !!o.price_wait && o.status === 'sent_to_shop';
+const typeText = o => isCake(o) && o.order_type === 'birthday' ? 'Cake order' : TYPE[o.order_type] || '';
+const itemText = (o, i) => isCake(o) && / · /.test(i.variant || '') ? `<b>${esc(i.name)}</b><br><span class="note">${esc(i.variant).replace(' · Write: ', '<br>Words on it: ')}</span>` : `${i.qty} × ${esc(i.name)} ${esc(i.variant || '')}`;
+const leftText = t => { const m = Math.max(0, Math.round((new Date(t) - Date.now()) / 60000)); return m > 120 ? Math.floor(m / 60) + ' hours' : m + ' minutes'; };
 /* payments and refunds, shared by the shop screen and the admin */
 const PAYL = {due: 'Waiting for payment', claimed: 'Check payment', received: 'Paid', refund_due: 'Refund pending', refunded: 'Refunded'};
 const payAmt = o => Number(o.items_total) + Number(o.delivery_charge || 0);
