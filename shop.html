@@ -20,7 +20,7 @@
 <main class="wrap" id="app"><p>Loading…</p></main>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="common.js?v=12"></script>
+<script src="common.js?v=13"></script>
 <script>
 {
 const sb = supabase.createClient(SB, ANON);
@@ -106,6 +106,18 @@ function payLine(o){
   if (o.pay_status === 'claimed') return `<div class="banner warn"><b>Customer says they paid. UPI ref ${esc(o.pay_ref)}.</b> Check your UPI app for ${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}, then tap Payment received.</div>`;
   return '<div><span class="pill ok">Paid</span></div>';
 }
+function refundCard(o){
+  const sure = !!o.pay_received_at;
+  return `<article class="card ord banner warn"><header><b>${esc(o.order_no)} · ${esc(o.first_name)}</b><b class="price">${rs(payAmt(o))}</b></header>
+    <div>${sure ? 'You received this payment and cancelled the order.' : o.status === 'expired' ? 'The customer says they paid after the time ran out.' : 'The customer said they paid before you cancelled.'} Payment ref <b>${esc(o.pay_ref || 'not given')}</b>.</div>
+    <div class="note">${sure ? '' : 'First check that this money really came to your account. '}In Paytm for Business, find this payment and choose Refund. Don't send it to any other number.</div>
+    <form class="set" data-refund="${o.id}"><label>Refund reference (from Paytm)<input name="ref" maxlength="40" autocomplete="off" placeholder="Optional, but useful as proof"></label><button class="dk">Refund sent</button></form>
+    ${sure ? '' : `<button data-norefund="${o.id}">No such payment came</button>`}</article>`;
+}
+function payments(){
+  const l = orders.filter(payRow), due = l.filter(o => o.pay_status === 'refund_due');
+  return `<h2 style="margin-top:24px" id="pay">Payments</h2>${due.length ? `<div class="cols" style="margin:12px 0">${due.map(refundCard).join('')}</div>` : ''}<div class="card">${payStats(l)}${payTable(l)}<p class="note">From your latest ${orders.length} orders. The money goes straight to your UPI account; compare this list with your Paytm app at the end of the day.</p></div>`;
+}
 function acts(o, btn){
   if (o.status === 'sent_to_shop') return btn('accepted', 'Accept', 'dk') + btn('rejected', 'Reject', 'bad');
   if (o.status === 'accepted' && unpaid(o)) return (o.pay_status === 'claimed' ? `<button class="dk" data-paid="${o.id}">Payment received</button>` : '') + btn('cancelled_by_shop', 'Cancel', 'bad');
@@ -150,12 +162,14 @@ function viewDash(){
   ${banner()}
   ${soundOn() ? '<p class="note">Order sound is on. Keep this screen open to hear new orders.</p>' : '<div class="banner warn"><b>Order sound is off.</b> Tap once so this screen rings for new orders. <button class="dk" data-sound="1">Turn on sound</button></div>'}
   ${alertRow()}
+  ${orders.some(o => o.pay_status === 'refund_due') ? `<div class="banner hold"><b>${orders.filter(o => o.pay_status === 'refund_due').length} refund to send.</b> <a href="#pay">See Payments below</a></div>` : ''}
   ${menuBox()}
   <div class="cols">
     ${col('New', orders.filter(o => o.status === 'sent_to_shop'))}
     ${col('In progress', orders.filter(o => ['accepted', 'ready'].includes(o.status)))}
     ${col('Done', orders.filter(o => !['sent_to_shop', 'accepted', 'ready'].includes(o.status)).slice(0, 15))}
   </div>
+  ${payments()}
   <h2 style="margin-top:24px">Hours and delivery times</h2>
   <form id="hf" class="card set" style="margin:12px 0"><div style="flex-basis:100%"><b>Service hours: ${st.opens_at ? `${hourText(st.opens_at)} to ${hourText(st.closes_at)}` : 'not set (always open)'}</b><p class="note" style="margin:4px 0 0">Orders outside these hours come in as pre-orders. Your reply time starts when you open.</p></div><label>Opens<input type="time" name="o" value="${esc((st.opens_at || '').slice(0, 5))}"></label><label>Closes<input type="time" name="c" value="${esc((st.closes_at || '').slice(0, 5))}"></label><button class="dk">Save hours</button></form>
   <form id="sf" class="card set" style="margin:12px 0"><div style="flex-basis:100%"><b>Standard delivery times: ${(st.delivery_slots || []).map(x => `${hourText(x.from)} – ${hourText(x.to)}`).join(' and ') || 'none'}</b><p class="note" style="margin:4px 0 0">Customers choose one of these, or as soon as possible. They must order at least 1 hour before. Clear a row to remove it.</p></div>${[0, 1, 2].map(i => { const x = (st.delivery_slots || [])[i] || {}; return `<label>Round ${i + 1} from<input type="time" name="a${i}" value="${esc(x.from || '')}"></label><label>to<input type="time" name="b${i}" value="${esc(x.to || '')}"></label>`; }).join('')}<button class="dk">Save delivery times</button></form>
@@ -175,11 +189,13 @@ function render(){
   $('nav').innerHTML = me ? `<a href="#" data-logout="1">Log out</a>` : '';
   const mustChange = me?.user_metadata?.must_change;
   $('app').innerHTML = !me ? viewLogin() : mustChange ? viewChange() : viewDash();
-  clearTimeout(poll); if (me && !mustChange && st) poll = setTimeout(async function tick(){ await loadAll(); const a = document.activeElement; if (a && a.closest && (a.closest('form[data-code]') || a.closest('#hf,#sf'))) poll = setTimeout(tick, 20000); else render(); }, 20000);
+  clearTimeout(poll); if (me && !mustChange && st) poll = setTimeout(async function tick(){ await loadAll(); const a = document.activeElement; if (a && a.closest && (a.closest('form[data-code],form[data-refund]') || a.closest('#hf,#sf'))) poll = setTimeout(tick, 20000); else render(); }, 20000);
 }
 
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-logout],[data-move],[data-plan],[data-paid],[data-arrive],[data-security],[data-sound],[data-phone],[data-stock]'); if (!b) return; const d = b.dataset;
+  const b = e.target.closest('[data-logout],[data-move],[data-plan],[data-paid],[data-arrive],[data-security],[data-sound],[data-phone],[data-stock],[data-norefund]'); if (!b) return; const d = b.dataset;
+  if (d.norefund) { if (!confirm('Did you check your Paytm and this payment is not there? The customer will be told.')) return; b.disabled = true;
+    const {error} = await sb.rpc('staff_refund', {p_order: d.norefund, p_ref: null, p_none: true}); toast(error ? "Couldn't update the order" : 'Saved. The customer is told.'); await loadAll(); render(); return; }
   if (d.phone) { b.disabled = true; try { await phoneAlerts(); toast('Phone alerts are on'); } catch (x) { toast(x.message); } render(); return; }
   if (d.stock) { const p = menu.find(x => x.id === d.stock); b.disabled = true; menuOpen = true;
     const {data, error} = await sb.from('products').update({sold_out: !p.sold_out}).eq('id', p.id).select('id');
@@ -191,7 +207,9 @@ document.addEventListener('click', async e => {
     toast(error ? (/payment_pending/.test(error.message) ? 'Wait until the payment is confirmed' : "Couldn't update the order") : d.paid ? 'Payment confirmed. Start preparing.' : d.arrive ? 'Customer told that you have arrived' : 'Marked delivered');
     await loadAll(); render(); return; }
   if (d.logout) { e.preventDefault(); await pushOff('shop'); phoneOn = false; await sb.auth.signOut(); me = null; st = null; render(); return; }
-  if (d.move) { b.disabled = true; const {error} = await sb.rpc('staff_update_order', {p_order: d.move, p_to: d.to});
+  if (d.move) { const mo = orders.find(o => o.id === d.move);
+    if (d.to === 'cancelled_by_shop' && mo && ['claimed', 'received'].includes(mo.pay_status) && !confirm(`The customer ${mo.pay_status === 'received' ? 'has paid' : 'says they paid'} ${rs(payAmt(mo))}. If you cancel, you must refund it. Cancel this order?`)) return;
+    b.disabled = true; const {error} = await sb.rpc('staff_update_order', {p_order: d.move, p_to: d.to});
     if (error) toast(/upgrade|hold/.test(error.message) ? 'Choose Growth or Pro to accept this order' : "Couldn't update the order"); else toast(LABEL[d.to] || 'Updated');
     await loadAll(); render(); }
   if (d.plan) { if (!confirm(`Change your plan to ${PLAN[d.plan]}?`)) return; const {error} = await sb.rpc('change_plan', {p_shop: st.id, p_plan: d.plan});
@@ -200,6 +218,8 @@ document.addEventListener('click', async e => {
 document.addEventListener('toggle', e => { if (e.target.id === 'mb') menuOpen = e.target.open; }, true);
 document.addEventListener('submit', async e => {
   e.preventDefault(); err = '';
+  if (e.target.dataset.refund) { const f = e.target, amt = rs(payAmt(orders.find(o => o.id === f.dataset.refund))); if (!confirm(`Have you already sent ${amt} back to the customer in Paytm? This page only records it, it does not send money.`)) return;
+    const {error} = await sb.rpc('staff_refund', {p_order: f.dataset.refund, p_ref: f.elements.ref.value, p_none: false}); toast(error ? "Couldn't save the refund" : 'Refund saved. The customer can see it.'); document.activeElement?.blur(); await loadAll(); render(); return; }
   if (e.target.dataset.code) { const f = e.target, btn = f.querySelector('button'); btn.disabled = true;
     const {error} = await sb.rpc('staff_deliver', {p_order: f.dataset.code, p_code: f.elements.code.value.trim(), p_left_at_security: false});
     toast(error ? (/wrong_code/.test(error.message) ? "Code doesn't match. Don't hand over the order." : "Couldn't update the order") : 'Delivered. Code matched.');

@@ -30,7 +30,7 @@ html[data-brand="zh"] .shoplogo{display:none!important}
 <main class="wrap" id="app"><p class="loading">Loading the menu…</p></main>
 <footer class="wrap" style="padding:28px 16px 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin-top:32px">Food is prepared, delivered and billed by the shop. Help with this page: <a href="tel:+919566854745">9566854745</a></footer>
 <div class="toast" id="toast" role="status"></div>
-<script src="common.js?v=12"></script>
+<script src="common.js?v=13"></script>
 <script>
 {
 const SRC = new URLSearchParams(location.search).get('src') || 'direct';
@@ -365,6 +365,15 @@ function payBox(o){
       <div><a class="pri" href="${esc(link)}" style="display:inline-block;padding:10px 16px;border-radius:10px;text-decoration:none">Pay with a UPI app</a><p class="note" style="margin:8px 0 0">UPI ID: <b>${esc(o.upi_id)}</b><br>Scan the code from another phone, or tap the button on this phone.</p></div></div>` : ''}
     <form id="payf" class="set" style="margin-top:8px"><label>After paying, enter the UPI reference number (UTR)<input id="pay_ref" inputmode="numeric" autocomplete="off" placeholder="12-digit number from your payment app"></label><button class="dk">I've paid</button></form></div>`;
 }
+/* money back: shown when Amora cancels a paid order, or the customer paid after the time ran out */
+function refundBox(o){
+  const amt = rs(Number(o.items_total) + Number(o.delivery_charge || 0)), R = o.refund || {}, help = '<a href="tel:+919566854745">9566854745</a>';
+  if (o.pay_status === 'refund_due') return `<div class="banner warn" style="margin:12px 0"><b>Refund of ${amt} is pending.</b> Amora will check your payment (ref ${esc(o.pay_ref || '')}) and send the money back to the account you paid from. This page updates when they do. Need help? Call ${help}.</div>`;
+  if (o.pay_status === 'refunded') return `<div class="banner" style="margin:12px 0"><b>Amora sent your refund of ${amt}${R.refunded_at ? ' on ' + dt(R.refunded_at) : ''}.</b> ${R.refund_ref ? `Refund reference: <b>${esc(R.refund_ref)}</b>. ` : ''}Banks can take 3 to 5 working days to show it. Not received after that? Call ${help}.</div>`;
+  if (['expired', 'cancelled_by_shop'].includes(o.status) && o.pay_ref && ['due', 'none'].includes(o.pay_status)) return `<div class="banner warn" style="margin:12px 0"><b>Amora couldn't find a payment with reference ${esc(o.pay_ref)}.</b> If the money left your account, call ${help}.</div>`;
+  if (o.status === 'expired' && o.pay_status === 'due') return `<form id="payf" class="banner" style="margin:12px 0"><b>Did you already pay for this order?</b> Enter the payment reference within 24 hours and Amora will refund you.<label>UPI reference number (UTR)<input id="pay_ref" inputmode="numeric" autocomplete="off" placeholder="12-digit number from your payment app"></label><button class="dk" style="margin-top:8px">Ask for a refund</button></form>`;
+  return '';
+}
 function drawUpiQr(){
   const el = $('upiqr'); if (!el || el.dataset.done) return; el.dataset.done = 1;
   const go = () => { try { const q = qrcode(0, 'M'); q.addData(el.dataset.link); q.make(); el.innerHTML = q.createSvgTag({cellSize: 4, margin: 0, scalable: true}); } catch {} };
@@ -381,11 +390,11 @@ function viewTrack(){
   <p class="note" style="margin:0 0 6px">Save this order number. To see this order again, open My order.</p>
   <p class="sub">Thanks ${esc(o.first_name)}. ${o.status === 'sent_to_shop' && !openAt(shop, nowMin()) ? `Amora is closed now and has your pre-order. They reply after they open on ${esc(opensText(shop))}, so please open this page again then.` : o.status === 'sent_to_shop' ? `Amora has your ${esc((TYPE[o.order_type] || 'order').toLowerCase())} and will confirm it. If they don't reply ${left > 180 ? 'within ' + Math.ceil(left / 60) + ' hours' : 'in ' + left + ' minutes'}, the order is closed and you'll see it here.` : o.status === 'accepted' ? (o.pay_first && o.pay_status !== 'received' ? (o.pay_status === 'claimed' ? 'Amora is checking your payment. They start preparing as soon as it is confirmed.' : 'Amora accepted your order. Please pay now so they can start preparing it.') : 'Amora accepted your order and is preparing it.') : o.status === 'ready' ? (pickup ? 'Your order is ready to pick up.' : 'Your order is ready and on its way.') : o.status === 'delivered' ? 'Your order is complete.' : ''} This page updates by itself.</p>
   <div class="card" style="max-width:720px">
-    ${at >= 0 ? `<div class="steps">${['Sent to Amora', 'Accepted', 'Ready', pickup ? 'Picked up' : 'Delivered'].map((s, i) => `<span class="${i <= at ? 'on' : ''}">${s}</span>`).join('')}</div>` : `<p><span class="pill bad">${esc(o.status === 'expired' && o.pay_status === 'due' ? 'Closed: not paid in time' : LABEL[o.status] || o.status)}</span></p>`}
+    ${at >= 0 ? `<div class="steps">${['Sent to Amora', 'Accepted', 'Ready', pickup ? 'Picked up' : 'Delivered'].map((s, i) => `<span class="${i <= at ? 'on' : ''}">${s}</span>`).join('')}</div>` : `<p><span class="pill bad">${esc(o.status === 'expired' && ['due', 'refund_due', 'refunded'].includes(o.pay_status) ? 'Closed: not paid in time' : LABEL[o.status] || o.status)}</span></p>`}
     <ul class="lines">${(o.order_items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)} ${esc(i.variant || '')}</span><span>${rs(i.qty * i.unit_price)}</span></li>`).join('')}</ul>
-    <div class="sum">${Number(o.delivery_charge) ? `<span>Delivery</span><span>${rs(o.delivery_charge)}</span>` : ''}<span>${o.pay_first ? (o.pay_status === 'received' ? 'Paid to Amora' : 'Pay Amora after they accept') : pickup ? 'Pay Amora at pickup' : 'Pay Amora on delivery'}</span><span class="price">${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</span></div>
+    <div class="sum">${Number(o.delivery_charge) ? `<span>Delivery</span><span>${rs(o.delivery_charge)}</span>` : ''}<span>${o.pay_first ? (o.pay_status === 'received' ? 'Paid to Amora' : o.pay_status === 'refunded' ? 'Refunded by Amora' : o.pay_status === 'refund_due' ? 'Refund pending' : at < 0 ? 'Order total' : 'Pay Amora after they accept') : pickup ? 'Pay Amora at pickup' : 'Pay Amora on delivery'}</span><span class="price">${rs(Number(o.items_total) + Number(o.delivery_charge || 0))}</span></div>
     <p class="note">${esc(TYPE[o.order_type] || '')} · ${esc(o.delivery_spot)} · ${esc(o.delivery_slot)}</p>
-    ${payBox(o)}
+    ${payBox(o)}${refundBox(o)}
     ${alertBox(o)}
     ${o.delivery_code && ['accepted', 'ready'].includes(o.status) && (!o.pay_first || o.pay_status === 'received') ? `<div class="banner" style="margin:12px 0">${o.arrived_at ? `${isDoor(o.delivery_spot) ? '<b>Amora is at your door now.</b>' : `<b>Your order is at ${esc(spotName(o.delivery_spot))} now.</b> Please come and collect it.`}<br>` : ''}Delivery code: <b style="font-size:1.6em;letter-spacing:.2em">${esc(o.delivery_code)}</b><br><span class="note">Tell this code to Amora's delivery person only when you get your order.</span></div>` : ''}
     <div class="tools">${o.status === 'sent_to_shop' || (o.status === 'accepted' && o.pay_status === 'due') ? '<button class="bad" data-ccancel="1">Cancel order</button>' : ''}<button data-new="1">Place another order</button></div>
@@ -427,10 +436,12 @@ async function refresh(){
   const id = localStorage.getItem(LAST); if (!id) { location.hash = '#order'; return; }
   try {
     const o = await api('status?id=' + id, null, 'GET');
+    if (o.pay_status === 'refunded') o.refund = await rest('rpc/refund_info', {method: 'POST', body: JSON.stringify({p_id: id})}).catch(() => null);
     remember(o); const changed = !order || order.status !== o.status || order.id !== o.id || order.pay_status !== o.pay_status || order.arrived_at !== o.arrived_at;
     order = o; if (changed && route() === 'track' && !(document.activeElement && document.activeElement.id === 'pay_ref')) { const y = scrollY; $('app').innerHTML = viewTrack(); scrollTo(0, y); if (o.arrived_at && !arrivedSeen.has(o.id)) { arrivedSeen.add(o.id); try { navigator.vibrate?.([300, 150, 300]); } catch {} toast('Your order is at the entrance'); } }
     drawUpiQr();
     if (!['delivered', 'rejected', 'expired', 'cancelled_by_customer', 'cancelled_by_shop'].includes(o.status)) poll = setTimeout(refresh, 15000);
+    else if (o.pay_status === 'refund_due') poll = setTimeout(refresh, 60000);
   } catch (e) { if (/not found|bad id/.test(e.message)) { localStorage.removeItem(LAST); location.hash = '#order'; } else poll = setTimeout(refresh, 30000); }
 }
 window.addEventListener('hashchange', render);
@@ -516,7 +527,7 @@ app.addEventListener('submit', async e => {
     catch { findErr = "Couldn't check right now. Please try again."; }
     render(); return; }
   if (e.target.id === 'payf') { const b = e.target.querySelector('button'); b.disabled = true;
-    try { await api('paid', {order_id: order.id, ref: $('pay_ref').value.trim()}); toast('Thanks! Amora will confirm your payment.'); $('pay_ref').blur(); order = {...order, pay_status: 'claimed', pay_ref: $('pay_ref').value.trim()}; redraw(); clearTimeout(poll); refresh(); }
+    try { await api('paid', {order_id: order.id, ref: $('pay_ref').value.trim()}); const late = order.status === 'expired'; toast(late ? 'Sent. Amora will check and refund you.' : 'Thanks! Amora will confirm your payment.'); $('pay_ref').blur(); order = {...order, pay_status: late ? 'refund_due' : 'claimed', pay_ref: $('pay_ref').value.trim()}; redraw(); clearTimeout(poll); refresh(); }
     catch (x) { toast(x.message); b.disabled = false; } return; }
   if (e.target.id === 'gf') { busy = true; gmsg = ''; render(); const had = basket.length;
     try { await putMine(); gsaved = had > 0; toast(had ? 'Saved to the group order' : 'Your items were removed'); } catch (x) { gmsg = x.message; }

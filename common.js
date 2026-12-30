@@ -42,6 +42,20 @@ const ZH_ITEMS = [
 const PERK = {off:100, above:999, days:30};
 const TYPES = [['regular','Regular order'],['group','Order Together'],['birthday','Birthday Bash'],['bulk','Bulk or event order']];
 const TYPE = Object.fromEntries(TYPES);
+/* payments and refunds, shared by the shop screen and the admin */
+const PAYL = {due: 'Waiting for payment', claimed: 'Check payment', received: 'Paid', refund_due: 'Refund pending', refunded: 'Refunded'};
+const payAmt = o => Number(o.items_total) + Number(o.delivery_charge || 0);
+const payRow = o => o.pay_first && PAYL[o.pay_status] && !(o.pay_status === 'due' && o.status !== 'accepted');
+const istDay = d => new Date(new Date(d).getTime() + 330 * 60000).toISOString().slice(0, 10);
+function payStats(list){
+  const sum = f => list.filter(f).reduce((a, o) => a + payAmt(o), 0), today = istDay(Date.now());
+  return `<div class="kpis" style="margin-bottom:12px"><div><b>${rs(sum(o => o.pay_received_at && istDay(o.pay_received_at) === today))}</b><span>Received today</span></div>
+    <div><b>${rs(sum(o => o.pay_received_at && istDay(o.pay_received_at).slice(0, 7) === today.slice(0, 7)))}</b><span>Received this month</span></div>
+    <div><b>${rs(sum(o => o.pay_status === 'refund_due'))}</b><span>Refunds to send</span></div>
+    <div><b>${rs(sum(o => o.pay_status === 'refunded'))}</b><span>Refunded</span></div></div>`;
+}
+const payTable = (list, more = () => '') => list.length ? `<table class="stack"><thead><tr><th>Order</th><th>Date</th><th>Amount</th><th>Payment ref</th><th>Status</th></tr></thead><tbody>${list.map(o => `<tr><td><b>${esc(o.order_no)}</b>${more(o)}</td><td>${dt(o.pay_received_at || o.created_at)}</td><td>${rs(payAmt(o))}</td><td>${esc(o.pay_ref || '–')}</td><td><span class="pill ${o.pay_status === 'received' || o.pay_status === 'refunded' ? 'ok' : o.pay_status === 'refund_due' ? 'bad' : ''}">${PAYL[o.pay_status]}</span>${o.refunded_at ? `<br><span class="note">${dt(o.refunded_at)}${o.refund_ref ? ' · ref ' + esc(o.refund_ref) : ''}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="note">No UPI payments yet.</p>';
+
 const LABEL = {sent_to_shop:'Waiting for Amora', accepted:'Accepted', ready:'Ready', delivered:'Delivered', rejected:'Rejected by Amora', expired:'No reply in time', cancelled_by_customer:'Cancelled by you', cancelled_by_shop:'Cancelled by Amora'};
 /* Shop hours (India time). No hours set = always open. */
 const IST = 330 * 60000, hm = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };

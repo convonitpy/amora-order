@@ -19,7 +19,7 @@
 <main class="wrap" id="app"><p>Loading…</p></main>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="common.js?v=12"></script>
+<script src="common.js?v=13"></script>
 <script>
 {
 const sb = supabase.createClient(SB, ANON);
@@ -29,7 +29,7 @@ async function boot(){ const {data: {session}} = await sb.auth.getSession(); me 
 async function check(){ const {data} = await sb.rpc('is_admin'); ok = !!data; if (ok) await load(); }
 async function load(){
   const q = await Promise.all([
-    sb.from('orders').select('id,order_no,order_type,status,location,fulfilment,delivery_spot,delivery_slot,items_total,delivery_charge,created_at,customers(name,phone),order_items(name,qty)').order('created_at', {ascending: false}).limit(100),
+    sb.from('orders').select('id,order_no,order_type,status,location,fulfilment,delivery_spot,delivery_slot,items_total,delivery_charge,created_at,shop_id,pay_first,pay_status,pay_ref,pay_received_at,refund_due_at,refunded_at,refund_ref,customers(name,phone),order_items(name,qty)').order('created_at', {ascending: false}).limit(100),
     sb.from('enquiries').select('*').order('created_at', {ascending: false}).limit(200),
     sb.from('my_shop').select('*'),
     sb.from('shops').select('*').order('created_at'),
@@ -149,7 +149,11 @@ function tCatalogue(){
     <td>${c.active ? '<span class="pill ok">Live</span>' : '<span class="pill">Hidden</span>'}</td><td><button data-cedit="${c.id}" style="min-height:32px;padding:2px 10px">Edit</button></td></tr>`).join('')}
   </tbody></table></div>`;
 }
-const TABS = {orders: ['Orders', tOrders], enq: ['ZenHub enquiries', tEnq], shop: ['Shops, plans, credits', tShop], designs: ['Custom prints', tDesigns], catalogue: ['Stationery', tCatalogue], logins: ['Logins', tLogins], customers: ['Customers', tCustomers], settings: ['Settings', tSettings]};
+function tPay(){
+  const l = D.orders.filter(payRow), late = l.filter(o => o.pay_status === 'refund_due' && Date.now() - new Date(o.refund_due_at) > 864e5);
+  return `${late.length ? `<div class="banner hold"><b>${late.length} refund waiting more than 24 hours:</b> ${late.map(o => esc(o.order_no)).join(', ')}. Please remind the shop.</div>` : ''}<div class="card">${payStats(l)}${payTable(l, o => `<br><span class="note">${esc(shopName(o.shop_id))} · ${esc(o.customers?.name || '')} · ${esc(o.customers?.phone || '')}</span>`)}<p class="note">From the latest ${D.orders.length} orders. Customers pay the shop directly, and the shop sends refunds from its own account.</p></div>`;
+}
+const TABS = {orders: ['Orders', tOrders], pay: ['Payments', tPay], enq: ['ZenHub enquiries', tEnq], shop: ['Shops, plans, credits', tShop], designs: ['Custom prints', tDesigns], catalogue: ['Stationery', tCatalogue], logins: ['Logins', tLogins], customers: ['Customers', tCustomers], settings: ['Settings', tSettings]};
 function render(){
   $('nav').innerHTML = me ? '<a href="#" data-logout="1">Log out</a>' : '';
   if (!me) { $('app').innerHTML = viewLogin(); return; }
