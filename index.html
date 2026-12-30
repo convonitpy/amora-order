@@ -40,7 +40,13 @@ html[data-brand="zh"] .shoplogo{display:none!important}
 a{color:light-dark(var(--green),var(--gold))}
 main.wrap{padding-block:20px 48px}
 a.pri{background:var(--gold);color:#22180a;font-weight:600}
-@media(min-width:861px){.sticky{max-height:calc(100vh - 24px);overflow-y:auto}}
+@media(min-width:861px){.sticky{max-height:calc(100vh - 24px);overflow-y:auto}.gobar{display:none!important}}
+.meter i{background:light-dark(var(--green),var(--gold))}
+.gobar{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;margin-top:16px;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:16px;background:var(--deep);color:var(--cream);text-decoration:none;border:1px solid light-dark(transparent,var(--gold));box-shadow:0 6px 24px rgb(0 0 0/.28)}
+.gobar span{flex:1;font-size:14px;line-height:1.35}
+.gobar b{display:block;font-size:16px}
+.gobar i{font-style:normal;font-weight:600;font-size:15px;background:var(--gold);color:#22180a;border-radius:12px;padding:12px 14px;white-space:nowrap}
+@media(max-width:860px){body:has(.gobar) .toast{bottom:calc(96px + env(safe-area-inset-bottom))}}
 </style>
 </head>
 <body>
@@ -167,30 +173,39 @@ async function shareGroup(){
   try { await navigator.clipboard.writeText(text + ' ' + url); toast('Link copied. Send it to your friends.'); } catch { toast('Copy the link shown in your group order'); }
 }
 const goal = () => Number(shop.free_delivery_above) || 0;
-const meter = t => `<div class="meter" style="margin:8px 0;height:10px;border-radius:99px;overflow:hidden;background:var(--line)"><i style="width:${Math.min(100, t / goal() * 100)}%"></i></div>`;
+/* campus orders, alone or in a group, start at minC(). Below it the page opens a group order instead. Birthday, bulk and cake orders are planned a day ahead and have no minimum. */
+const minC = () => Number(shop.min_order_campus) || 0, underMin = t => form.loc !== 'outside' && !cake && !(form.type in NOTICE) && t < minC();
+let autoGroup = false; // true while the page itself chose the group order because the basket is small
+const meter = t => `<div class="meter" style="margin:8px 0;height:10px;border-radius:99px;overflow:hidden;background:var(--line)"><i style="width:${Math.min(100, t / (minC() || goal()) * 100)}%"></i></div>`;
 function groupBox(t){
-  if (form.loc === 'outside' || !goal() || form.type in NOTICE) return '';
-  const left = goal() - t;
+  if (form.loc === 'outside' || !(minC() || goal()) || form.type in NOTICE) return '';
+  const left = (minC() || goal()) - t;
   if (hosting()) return `<div class="banner" style="margin:12px 0"><b>Your group order</b>
     <ul class="lines" style="margin:8px 0">${gd.members.map(m => { const ls = m.mine ? basket : gLines(m); return `<li><span><b>${m.mine ? 'You' : esc(m.name)}</b><br><span class="note">${ls.map(l => `${l.qty} × ${esc(prod(l.id).name)}`).join(', ') || 'No items yet'}</span></span><span>${rs(lineSum(ls))}</span></li>`; }).join('')}</ul>
-    ${meter(t)}<p style="margin:0 0 10px">${left > 0 ? `<b>${rs(left)} more</b> to get delivery at any time.` : '<b>You can get delivery at any time now.</b>'}</p>
+    ${meter(t)}<p style="margin:0 0 10px">${left > 0 ? `<b>${rs(left)} more</b> ${minC() ? 'and you can send this order.' : 'to get delivery at any time.'}` : `<b>${minC() ? 'You can send this order now.' : 'You can get delivery at any time now.'}</b>`}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="dk" data-gshare="1">Invite friends</button><button type="button" data-gstop="1">Stop group</button></div>
     <label>Group link<input id="g_link" readonly value="${esc(groupUrl())}"></label>
     <p class="note" style="margin:8px 0 0">You send the order and pay Amora for everyone. Friends pay you their share shown here.</p></div>`;
   if (!basket.length && form.type !== 'group') return '';
-  if (left <= 0 && form.type !== 'group') return `<div class="banner" style="margin:12px 0"><b>Delivery at any time unlocked.</b> Choose as soon as possible or your own time below.</div>`;
-  return `<div class="banner warn" style="margin:12px 0"><b>${left > 0 ? `Add ${rs(left)} more to get delivery at any time` : 'Order together with friends'}</b>${meter(t)}
+  if (basket.length && underMin(t)) return `<div class="banner warn" style="margin:12px 0"><b>Campus orders start at ${rs(minC())}.</b> ${rs(left)} more to go.${meter(t)}
+    <p style="margin:0 0 10px">Order together with hostel or class friends. Send them a link, everyone adds their own items, and Amora brings it all in one trip.</p>
+    <label>Your name<input id="f_name" autocomplete="name" value="${esc(form.name)}" placeholder="So friends know who is ordering"></label>
+    ${gmsg ? `<p class="err" role="alert" style="margin:0 0 10px">${esc(gmsg)}</p>` : ''}
+    <button type="button" class="pri" data-gstart="1" style="width:100%" ${busy || !open ? 'disabled' : ''}>Start a group order</button>
+    <button type="button" data-tomenu="1" style="width:100%;margin-top:8px">Add ${rs(left)} more myself</button></div>`;
+  if (left <= 0 && form.type !== 'group') return `<div class="banner" style="margin:12px 0"><b>${minC() ? `${rs(minC())} reached. You can send this order.` : 'Delivery at any time unlocked.'}</b> Choose as soon as possible or your own time below.</div>`;
+  return `<div class="banner warn" style="margin:12px 0"><b>${left > 0 && !minC() ? `Add ${rs(left)} more to get delivery at any time` : 'Order together with friends'}</b>${meter(t)}
     <p style="margin:0 0 10px">Ordering with hostel or class friends? Send them a link. Everyone adds their own items and it becomes one order.</p>
     <button type="button" class="dk" data-gstart="1" ${busy ? 'disabled' : ''}>Start a group order</button>
     ${gmsg ? `<p class="err" role="alert">${esc(gmsg)}</p>` : ''}</div>`;
 }
 function guestBox(){
-  const t = myTotal(), all = gd ? gd.members.reduce((a, m) => a + lineSum(m.mine ? basket : gLines(m)), 0) + (gd.members.some(m => m.mine) ? 0 : t) : t, h = esc(gd ? gd.host_name : 'Your friend'), left = goal() - all;
+  const t = myTotal(), all = gd ? gd.members.reduce((a, m) => a + lineSum(m.mine ? basket : gLines(m)), 0) + (gd.members.some(m => m.mine) ? 0 : t) : t, h = esc(gd ? gd.host_name : 'Your friend'), left = (minC() || goal()) - all;
   if (gd && gd.status !== 'open') return `<h2>${h}'s group order</h2><p>${gd.status === 'sent' ? `${h} sent the order to Amora${gd.order_no ? ` as <b>${esc(gd.order_no)}</b>` : ''}.${gd.members.some(m => m.mine) ? ` Your share is <b>${rs(lineSum(gLines(gd.members.find(m => m.mine))))}</b>. Please pay ${h}.` : ' It was sent before you added items.'}` : 'This group order was closed.'}</p><button class="dk" data-gleave="1">Start my own order</button>`;
   return `<h2>${h}'s group order</h2><p class="note">Add your items from the menu, then save them. ${h} sends one order to Amora and pays. You pay ${h} your share.</p>
     ${basket.length ? basketList() : '<p class="note">You have not added anything yet.</p>'}
     <div class="sum"><span class="big">Your share</span><span class="big">${rs(t)}</span><span>Group total</span><span>${rs(all)}</span></div>
-    ${goal() ? meter(all) + `<p class="note">${left > 0 ? `${rs(left)} more and the group gets delivery at any time.` : 'The group gets delivery at any time.'}</p>` : ''}
+    ${minC() || goal() ? meter(all) + `<p class="note">${left > 0 ? `${rs(left)} more and the group ${minC() ? 'can order' : 'gets delivery at any time'}.` : minC() ? 'The group has enough to order.' : 'The group gets delivery at any time.'}</p>` : ''}
     <form id="gf"><label>Your name<input id="f_name" autocomplete="name" value="${esc(form.name)}" required></label>
     <button class="pri" style="width:100%;margin-top:12px" ${form.name.trim().length > 1 && (basket.length || (gd && gd.members.some(m => m.mine))) && !busy && !gsaved ? '' : 'disabled'}>${gsaved ? 'Saved to the group ✓' : `Save my items to ${h}'s order`}</button>
     ${gmsg ? `<p class="err" role="alert">${esc(gmsg)}</p>` : ''}</form>
@@ -198,12 +213,12 @@ function guestBox(){
 }
 const basketList = () => `<ul class="lines">${cakeLine()}${basket.map((l, i) => { const p = prod(l.id), v = p.variants[l.v]; return `<li><span>${esc(p.name)}${v.label ? ` <span class="note">${esc(v.label)}</span>` : ''}<br><span class="qty"><button type="button" data-dec="${i}" aria-label="Less">−</button>${l.qty}<button type="button" data-inc="${i}" aria-label="More">+</button></span></span><span>${rs(v.price * l.qty)}</span></li>`; }).join('')}</ul>`;
 /* below the free-delivery amount: standard daily times only. Above it: as soon as possible or any time. */
-function slotChoices(t, out){ const l = slots(shop); if (out || !goal()) return l; if (t >= goal()) return [...l, OWN]; const std = l.filter(x => /^Standard/.test(x)); return std.length ? std : l; }
+function slotChoices(t, out){ const l = slots(shop); if (out || !goal()) return l; if (t >= goal() || minC() >= goal()) return [...l, OWN]; const std = l.filter(x => /^Standard/.test(x)); return std.length ? std : l; }
 const areaOf = pin => (shop.delivery_areas || []).find(a => a.pin === pin);
 function charge(t){ if (form.loc !== 'outside' || form.mode !== 'delivery') return 0; const a = areaOf(form.pin); return !a || (shop.free_delivery_above && t >= shop.free_delivery_above) ? 0 : Number(a.charge) || 0; }
 
 async function load(){
-  const [s] = await rest(`shops?slug=eq.${SHOP}&select=id,name,free_delivery_above,delivery_spots,pickup_address,min_order_outside,delivery_areas,opens_at,closes_at,delivery_slots,pay_on_delivery`);
+  const [s] = await rest(`shops?slug=eq.${SHOP}&select=id,name,free_delivery_above,delivery_spots,pickup_address,min_order_outside,min_order_campus,delivery_areas,opens_at,closes_at,delivery_slots,pay_on_delivery`);
   shop = s;
   products = await rest(`products?shop_id=eq.${s.id}&active=eq.true&select=id,category,name,description,variants,image,sold_out&order=sort`);
   const o = await rest('rpc/shop_open', {method:'POST', body: JSON.stringify({p_slug: SHOP})}).catch(() => [{open:true}]);
@@ -325,13 +340,25 @@ function viewHome(){
 }
 
 /* ---------- Amora order page ---------- */
+/* phones only: the basket is far below the menu, so this bar stays in view and says what is still missing */
+function goBar(lines, t, belowMin){
+  const n = lines.reduce((a, l) => a + l.qty, 0) + (cake ? 1 : 0); if (!n) return '';
+  const say = guest() ? 'Save them to the group' : cake ? 'Amora sends you the price' : underMin(t) ? `${rs(minC() - t)} more${hosting() ? ' to go' : ', or order together'}` : belowMin ? `${rs(shop.min_order_outside - t)} more to go` : 'Next: where and when';
+  return `<a class="gobar" href="#order" data-tobasket="1"><span><b>${hosting() ? 'Group: ' : ''}${n} item${n > 1 ? 's' : ''}${lines.length ? ', ' + rs(t) : ''}</b>${say}</span><i>View basket</i></a>`;
+}
 function slotSelect(list, out, t){
-  return `<label>${out && form.mode === 'pickup' ? 'Pickup time' : 'Delivery time'}<select id="f_slot">${list.map(s => `<option value="${esc(s)}" ${s === form.slot ? 'selected' : ''}>${s === OWN ? 'Choose my own date and time' : esc(s)}</option>`).join('')}</select></label>${!out && goal() && t < goal() ? `<p class="note">Orders below ${rs(goal())} go with the standard deliveries. From ${rs(goal())}, Amora delivers at any time.</p>` : ''}${(shop.delivery_slots || []).length ? `<p class="note">Standard delivery runs every day at ${esc(shop.delivery_slots.map(x => hourText(x.from) + ' – ' + hourText(x.to)).join(' and '))}. Order at least 1 hour before.</p>` : ''}`;
+  return `<label>${out && form.mode === 'pickup' ? 'Pickup time' : 'Delivery time'}<select id="f_slot">${list.map(s => `<option value="${esc(s)}" ${s === form.slot ? 'selected' : ''}>${s === OWN ? 'Choose my own date and time' : esc(s)}</option>`).join('')}</select></label>${!out && goal() > minC() && t < goal() ? `<p class="note">Orders below ${rs(goal())} go with the standard deliveries. From ${rs(goal())}, Amora delivers at any time.</p>` : ''}${(shop.delivery_slots || []).length ? `<p class="note">Standard delivery runs every day at ${esc(shop.delivery_slots.map(x => hourText(x.from) + ' – ' + hourText(x.to)).join(' and '))}. Order at least 1 hour before.</p>` : ''}`;
 }
 function viewOrder(){
   if (!shop) return '<p class="loading">Loading the menu…</p>';
   const cats = ['All', ...new Set(products.map(p => p.category))], list = products.filter(p => cat === 'All' || p.category === cat), t = total();
   const areas = shop.delivery_areas || [], out = form.loc === 'outside';
+  if (!hosting()) { // small campus basket: group order by default; back to a regular order once it is big enough
+    const few = !out && !cake && basket.length > 0 && t < minC();
+    if (few && form.type === 'regular') { form.type = 'group'; autoGroup = true; }
+    else if (!few && autoGroup) { if (form.type === 'group') form.type = 'regular'; autoGroup = false; }
+  }
+  const small = !hosting() && basket.length > 0 && underMin(t);
   if (out && !areas.length) form.mode = 'pickup';
   const del = out && form.mode === 'delivery', pinOk = /^[1-9]\d{5}$/.test(form.pin), area = areaOf(form.pin), ch = charge(t);
   const slotList = slotChoices(t, out); if (!slotList.includes(form.slot)) form.slot = slotList[0];
@@ -339,10 +366,10 @@ function viewOrder(){
   const lines = hosting() ? merged() : basket, custom = customOn(), cs = custom ? customState() : {ok: true};
   const belowMin = out && !cake && lines.length && t < (shop.min_order_outside || 0);
   const placeOk = out ? (form.mode === 'pickup' || (area && form.address.trim().length >= 8)) : !!form.spot && (!isDoor(form.spot) || form.quarters.trim().length >= 2);
-  readyBase = open && !busy && (lines.length || cake) && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin;
+  readyBase = open && !busy && (lines.length || cake) && form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone) && placeOk && !belowMin && !underMin(t);
   const ready = readyBase && cs.ok;
   return `<p style="margin:0 0 8px"><a href="#home">← All shops</a></p><h1>Order from Amora</h1>
-  <p class="sub">Pick your items or ask for a cake, then send the order.</p>
+  <p class="sub">Pick your items or ask for a cake, then send the order.${minC() ? ` Campus orders start at ${rs(minC())}, alone or together with friends.` : ''}</p>
   ${grp && gd ? `<div class="banner warn"><b>${guest() ? `You are in ${esc(gd.host_name)}'s group order.` : 'You have a group order open.'}</b> ${gd.status !== 'open' ? 'It is already closed.' : guest() ? 'Add your items here, then save them below the menu.' : 'Add your items, then send it when your friends are ready.'} <a href="#order" data-tobasket="1">Go to the basket</a></div>` : ''}
   ${zeroFee()}
   ${open ? '' : `<div class="banner hold"><b>Amora isn't taking online orders right now.</b> You can still look at the menu. Please check back soon.</div>`}
@@ -354,6 +381,7 @@ function viewOrder(){
     <div class="items">${list.map(p => `<div class="card item">${p.image ? `<img class="pic" src="${imgUrl(p.image)}" alt="${esc(p.name)}" loading="lazy" width="520" height="390">` : ''}<b>${esc(p.name)}</b><p>${esc(p.description || '')}</p>
       <div class="row">${p.variants.length > 1 ? `<select data-var="${p.id}" aria-label="Size">${p.variants.map((v, i) => `<option value="${i}" ${(pick[p.id] | 0) === i ? 'selected' : ''}>${esc(v.label)} · ${rs(v.price)}</option>`).join('')}</select>` : `<span class="price" style="flex:1">${rs(p.variants[0].price)}</span>`}
       <button class="dk" data-add="${p.id}" ${open && !p.sold_out ? '' : 'disabled'}>${p.sold_out ? 'Sold out' : 'Add'}</button></div></div>`).join('')}</div>
+    ${goBar(lines, t, belowMin)}
    </section>
    <aside class="card sticky">${guest() ? guestBox() + '</aside></div>' : `
     <h2>Your basket</h2>
@@ -363,13 +391,13 @@ function viewOrder(){
     ${groupBox(t)}
     <form id="of">
       <span class="note">Order type</span>
-      <div class="types">${TYPES.map(([k, l]) => `<label><input type="radio" name="otype" value="${k}" ${form.type === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+      <div class="types">${TYPES.map(([k, l]) => `<label><input type="radio" name="otype" value="${k}" ${form.type === k ? 'checked' : ''} ${small && k === 'regular' ? 'disabled' : ''}> ${l}${small && k === 'regular' ? ` (from ${rs(minC())})` : ''}</label>`).join('')}</div>
       ${form.type === 'birthday' && !cake && !kf ? '<div class="banner" style="margin:0 0 12px">Want a cake? <button type="button" class="dk" data-cake="open" style="margin-left:6px">Ask for a cake</button></div>' : ''}
-      <label>Your name<input id="f_name" autocomplete="name" value="${esc(form.name)}" required></label>
-      <label>Mobile number<input id="f_phone" inputmode="numeric" autocomplete="tel" value="${esc(form.phone)}" required></label>
+      ${small ? '' : `<label>Your name<input id="f_name" autocomplete="name" value="${esc(form.name)}" required></label>
+      <label>Mobile number<input id="f_phone" inputmode="numeric" autocomplete="tel" value="${esc(form.phone)}" required></label>`}
       <span class="note">Where are you?</span>
       <div class="types"><label><input type="radio" name="loc" value="campus" ${!out ? 'checked' : ''}> Inside NITPY campus</label><label><input type="radio" name="loc" value="outside" ${out ? 'checked' : ''}> Outside campus</label></div>
-      ${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${spotGroups(shop.delivery_spots || []).map(([g, l]) => `<optgroup label="${g}">${l.map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</optgroup>`).join('')}</select></label>${isDoor(form.spot) ? `<label>Quarters or flat number<input id="f_quarters" value="${esc(form.quarters)}" maxlength="80" autocomplete="off" placeholder="e.g. B-12, 2nd floor" required></label><p class="note">Amora delivers to your door. They see this number only after accepting your order.</p>` : ''}${dropDesk(form.spot) ? `<p class="note">Amora hands over your order at the ${dropDesk(form.spot)} here. Keep this page open: it tells you when your order arrives.${shop.pay_on_delivery ? " If you haven't already paid by UPI, pay Amora's delivery person when you collect it." : ''}</p>` : ''}`
+      ${small ? '</form>' : `${!out ? `<label>Delivery spot on campus<select id="f_spot" required><option value="">Choose a spot</option>${spotGroups(shop.delivery_spots || []).map(([g, l]) => `<optgroup label="${g}">${l.map(s => `<option ${s === form.spot ? 'selected' : ''}>${esc(s)}</option>`).join('')}</optgroup>`).join('')}</select></label>${isDoor(form.spot) ? `<label>Quarters or flat number<input id="f_quarters" value="${esc(form.quarters)}" maxlength="80" autocomplete="off" placeholder="e.g. B-12, 2nd floor" required></label><p class="note">Amora delivers to your door. They see this number only after accepting your order.</p>` : ''}${dropDesk(form.spot) ? `<p class="note">Amora hands over your order at the ${dropDesk(form.spot)} here. Keep this page open: it tells you when your order arrives.${shop.pay_on_delivery ? " If you haven't already paid by UPI, pay Amora's delivery person when you collect it." : ''}</p>` : ''}`
       : `${areas.length ? `<div class="types"><label><input type="radio" name="mode" value="pickup" ${form.mode === 'pickup' ? 'checked' : ''}> Pick up from shop</label><label><input type="radio" name="mode" value="delivery" ${del ? 'checked' : ''}> Home delivery</label></div>` : ''}
         ${del ? `<label>PIN code<input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" value="${esc(form.pin)}"></label>
           ${pinOk && !area ? `<p class="err">Amora doesn't deliver to ${esc(form.pin)} yet. Please choose pickup.</p>` : ''}
@@ -386,10 +414,10 @@ function viewOrder(){
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_share" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.share ? 'checked' : ''}> Amora may have my number to contact me about orders</label>
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="f_opt" type="checkbox" style="width:22px;min-height:22px;flex:none" ${form.opt_in ? 'checked' : ''}> Send me offers from campus shops and services</label>
       ${cake ? `<div class="banner"><b>Nothing to pay now.</b> Amora checks your request and sends the price on this page. If you like it, pay by UPI and Amora makes your cake. If not, cancel. There is no cash or pay on delivery.</div>` : shop.pay_on_delivery ? '' : `<div class="banner"><b>Pay by UPI after Amora accepts.</b> Send the order now. When Amora accepts, this page shows the QR code and a pay button. Amora starts preparing once the payment is confirmed. There is no cash or pay on delivery.</div>`}
-      <button class="pri" id="sendb" style="width:100%" ${ready ? '' : 'disabled'}>${busy ? 'Sending…' : cake ? 'Send cake request to Amora' : closed ? 'Send pre-order to Amora' : 'Send order to Amora'}</button>
+      <button class="pri" id="sendb" style="width:100%" ${ready ? '' : 'disabled'}>${busy ? 'Sending…' : cake ? 'Send cake request to Amora' : hosting() && underMin(t) ? `${rs(minC() - t)} more to send this order` : closed ? 'Send pre-order to Amora' : 'Send order to Amora'}</button>
       ${err ? `<p class="err">${esc(err)}</p>` : ''}
       <p class="note">Your number stays with the platform team and is not shown to the shop unless you tick the first box. You can cancel until Amora accepts.</p>
-    </form>
+    </form>`}
    </aside>
   </div>`}`;
 }
@@ -495,7 +523,7 @@ function render(){
   const kept = r === lastRoute ? ['.sticky', '.chips'].map(q => { const e = $('app').querySelector(q); return e && [q, e.scrollTop, e.scrollLeft]; }).filter(Boolean) : [];
   lastRoute = r; $('app').innerHTML = VIEWS[r]();
   for (const [q, top, left] of kept) $('app').querySelector(q)?.scrollTo(left, top);
-  if (f && $(f)) { const e = $(f); e.focus(); if (e.setSelectionRange && /text|tel|search/.test(e.type || 'text')) try { e.setSelectionRange(e.value.length, e.value.length); } catch {} }
+  if (f && $(f)) { const e = $(f); e.focus({preventScroll: true}); if (e.setSelectionRange && /text|tel|search/.test(e.type || 'text')) try { e.setSelectionRange(e.value.length, e.value.length); } catch {} }
   clearTimeout(poll);
   if (r === 'print') drawMock();
   if (r === 'track') refresh();
@@ -515,18 +543,21 @@ async function refresh(){
 }
 window.addEventListener('hashchange', render);
 
+/* long jumps go straight there: scrolling past the whole menu would load every photo */
+const goTo = e => e?.scrollIntoView({behavior: Math.abs(e.getBoundingClientRect().top) > 2500 || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
 const app = $('app');
 app.addEventListener('click', async e => {
-  if (e.target.closest('[data-tobasket]')) { e.preventDefault(); document.querySelector('aside.card')?.scrollIntoView({behavior: 'smooth'}); return; }
+  if (e.target.closest('[data-tobasket]')) { e.preventDefault(); goTo(document.querySelector('aside.card')); return; }
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.cat) { cat = d.cat; render(); }
   else if (d.add) { const v = pick[d.add] | 0, l = basket.find(l => l.id === d.add && l.v === v); l ? l.qty++ : basket.push({id: d.add, v, qty: 1}); basketChanged(); render(); toast('Added to basket'); }
   else if (d.gstart) {
-    if (form.name.trim().length < 2) { gmsg = 'Enter your name below first, so friends know who is ordering.'; render(); $('f_name').focus(); return; }
-    b.disabled = true; gmsg = '';
+    if (form.name.trim().length < 2) { gmsg = 'Enter your name first, so friends know who is ordering.'; render(); $('f_name').focus(); return; }
+    b.disabled = true; gmsg = ''; autoGroup = false;
     try { const me = uid(), r = await rpc('group_start', {p_slug: SHOP, p_name: form.name.trim(), p_me: me}); if (!r.id) throw 0;
       grp = {id: r.id, me, host: true}; store(GRP, grp); form.type = 'group'; await putMine(); render(); pollGroup(); shareGroup(); }
     catch { leaveGroup(); gmsg = "Couldn't start the group. Please try again."; render(); } }
+  else if (d.tomenu) goTo(document.querySelector('.chips'));
   else if (d.gshare) shareGroup();
   else if (d.gstop) { try { await rpc('group_close', {p_id: grp.id, p_me: grp.me, p_order_no: null}); } catch {} leaveGroup(); form.type = 'regular'; render(); toast('Group stopped. Your own items are still here.'); }
   else if (d.gleave) { if (gd && gd.status === 'open' && gd.members.some(m => m.mine)) { try { await rpc('group_put', {p_id: grp.id, p_me: grp.me, p_name: form.name.trim() || 'Friend', p_items: []}); } catch {} } leaveGroup(); basket = []; render(); }
@@ -571,7 +602,7 @@ app.addEventListener('change', async e => {
       pr.logoName = file.name; render(); };
     im.onerror = () => toast("Couldn't read that image. Try a PNG or JPG."); im.src = src; return; }
   if (t.name === 'otype' && cake && !(t.value in NOTICE)) { toast('A cake needs its own date and time. Remove the cake to change the order type.'); render(); return; }
-  if (t.name === 'otype') { if (hosting() && t.value !== 'group') { toast('Stop the group first to change the order type'); render(); return; } form.type = t.value; render(); }
+  if (t.name === 'otype') { if (hosting() && t.value !== 'group') { toast('Stop the group first to change the order type'); render(); return; } form.type = t.value; autoGroup = false; render(); }
   if (t.name === 'loc') { form.loc = t.value; render(); }
   if (t.name === 'mode') { form.mode = t.value; render(); }
   if (t.dataset.var) pick[t.dataset.var] = +t.value;

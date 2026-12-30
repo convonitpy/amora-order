@@ -76,7 +76,7 @@ function tShop(){
     <h3>Delivery settings</h3>
     <form data-deliv="${s.id}">
       <label>Campus delivery spots (one per line)<textarea name="spots" rows="4">${esc((sh.delivery_spots || []).join('\n'))}</textarea></label>
-      <div class="set"><label>Free delivery above ₹<input name="free" type="number" min="0" value="${esc(sh.free_delivery_above ?? '')}"></label><label>Minimum order outside ₹<input name="min" type="number" min="0" value="${esc(sh.min_order_outside ?? 0)}"></label></div>
+      <div class="set"><label>Free delivery above ₹<input name="free" type="number" min="0" value="${esc(sh.free_delivery_above ?? '')}"></label><label>Minimum campus order ₹ (regular and group)<input name="minc" type="number" min="0" value="${esc(sh.min_order_campus ?? 0)}"></label><label>Minimum order outside ₹<input name="min" type="number" min="0" value="${esc(sh.min_order_outside ?? 0)}"></label></div>
       <label>Pickup address (blank = shop confirms on accept)<input name="pick" value="${esc(sh.pickup_address || '')}"></label>
       <h3>Payment before cooking</h3>
       <p class="note">Every order is paid to the shop by UPI after it accepts, and the shop confirms the money before cooking. Tick the box below to let repeat customers pay on delivery at door-delivery spots. Security-desk, bulk, birthday and outside orders still pay first.</p>
@@ -191,7 +191,7 @@ document.addEventListener('submit', async e => {
     const areas = v('areas').split('\n').map(l => l.split(',').map(x => x.trim())).filter(x => /^[1-9]\d{5}$/.test(x[0]) && x[1]).map(([pin, name, c]) => ({pin, name, charge: Math.max(0, Number(c) || 0)}));
     const pod = f.elements.pod.checked, upiOk = /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(v('upi'));
     if (!upiOk && (v('upi') || !pod)) return done({message: 'Enter a correct UPI ID. Without it customers cannot pay.'});
-    const {error} = await sb.from('shops').update({pay_on_delivery: pod, delivery_spots: v('spots').split('\n').map(x => x.trim()).filter(Boolean), free_delivery_above: v('free') === '' ? null : Number(v('free')), min_order_outside: Number(v('min')) || 0, pickup_address: v('pick') || null, delivery_areas: areas, upi_id: upiOk ? v('upi') : null, upi_name: v('upin') || null, pay_window_min: Math.min(120, Math.max(5, Number(v('pwin')) || 15))}).eq('id', f.dataset.deliv);
+    const {error} = await sb.from('shops').update({pay_on_delivery: pod, delivery_spots: v('spots').split('\n').map(x => x.trim()).filter(Boolean), free_delivery_above: v('free') === '' ? null : Number(v('free')), min_order_outside: Number(v('min')) || 0, min_order_campus: Number(v('minc')) || 0, pickup_address: v('pick') || null, delivery_areas: areas, upi_id: upiOk ? v('upi') : null, upi_name: v('upin') || null, pay_window_min: Math.min(120, Math.max(5, Number(v('pwin')) || 15))}).eq('id', f.dataset.deliv);
     return done(error, 'Delivery settings saved'); }
   if (f.dataset.proof) {
     const file = f.elements.file.files[0], price = Number(v('price')); if (!file || !(price > 0)) return;
